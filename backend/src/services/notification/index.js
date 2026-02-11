@@ -10,7 +10,9 @@ const {
   closeTransporter,
   isConfigured: isEmailConfigured,
 } = require('./emailClient');
-const { sendWebhook } = require('./webhookClient');
+const { sendWebhook, processTemplate } = require('./webhookClient');
+const discordBot = require('./discordBot');
+const slackBot = require('./slackBot');
 
 module.exports = {
   id: 'notification',
@@ -124,6 +126,68 @@ module.exports = {
       },
       // No 'accepts' - works with ANY trigger data
     },
+    {
+      id: 'send_discord',
+      name: 'Send Discord Message',
+      description: 'Send a message to Discord channel (uses Bot if configured, otherwise webhook)',
+      actionType: 'NOTIFY',
+      configSchema: {
+        type: 'object',
+        properties: {
+          message: {
+            type: 'string',
+            description: 'Message text - use {{variableName}} for trigger data',
+            placeholder: '**Alert!** Temperature: {{temperature}}°C in {{location}}',
+          },
+          channelId: {
+            type: 'string',
+            description: 'Discord channel ID (for bot mode - get from /api/discord/channels)',
+          },
+          webhookUrl: {
+            type: 'string',
+            description: 'Discord webhook URL (fallback if bot not configured)',
+            format: 'uri',
+          },
+          username: {
+            type: 'string',
+            description: 'Bot username (webhook mode only)',
+            default: 'RuleX Bot',
+          },
+        },
+        required: ['message'],
+      },
+    },
+    {
+      id: 'send_slack',
+      name: 'Send Slack Message',
+      description: 'Send a message to Slack channel (uses Bot if configured, otherwise webhook)',
+      actionType: 'NOTIFY',
+      configSchema: {
+        type: 'object',
+        properties: {
+          message: {
+            type: 'string',
+            description: 'Message text - use {{variableName}} for trigger data',
+            placeholder: '*Alert!* Temperature: {{temperature}}°C in {{location}}',
+          },
+          channelId: {
+            type: 'string',
+            description: 'Slack channel ID (for bot mode - get from /api/slack/channels)',
+          },
+          webhookUrl: {
+            type: 'string',
+            description: 'Slack webhook URL (fallback if bot not configured)',
+            format: 'uri',
+          },
+          username: {
+            type: 'string',
+            description: 'Bot username (webhook mode only)',
+            default: 'RuleX Bot',
+          },
+        },
+        required: ['message'],
+      },
+    },
   ],
 
   /**
@@ -143,6 +207,10 @@ module.exports = {
         return await this.sendWebhookAction(config, ingredients);
       case 'send_telegram':
         return await this.sendTelegramAction(config, ingredients);
+      case 'send_discord':
+        return await this.sendDiscordAction(config, ingredients);
+      case 'send_slack':
+        return await this.sendSlackAction(config, ingredients);
       default:
         throw new Error(`Unknown action: ${actionId}`);
     }
@@ -250,6 +318,139 @@ module.exports = {
   },
 
   /**
+   * Send Discord message action
+   * Uses Bot API if channelId provided and bot configured, otherwise falls back to webhook
+   * @param {Object} config - Action config
+   * @param {Object} ingredients - Data from trigger
+   * @returns {Promise<Object>}
+   */
+  async sendDiscordAction(config, ingredients) {
+    // Prepare data for template substitution
+    const data = {
+      ...ingredients,
+      timestamp: ingredients.timestamp || new Date().toISOString(),
+    };
+
+    // Process message template
+    const message = processTemplate(config.message, data);
+
+    // Try Bot API if channelId provided and bot configured
+    if (config.channelId && discordBot.isConfigured()) {
+      return await discordBot.sendMessage(config.channelId, message);
+    }
+
+    // Fall back to webhook
+    const webhookUrl = config.webhookUrl || process.env.DISCORD_WEBHOOK_URL;
+
+    if (!webhookUrl) {
+      return {
+        success: false,
+        error:
+          'No channelId with bot token, and no webhook URL configured. Either provide channelId (with DISCORD_BOT_TOKEN in .env) or webhookUrl.',
+      };
+    }
+
+    const body = {
+      content: config.message,
+      username: config.username || 'RuleX Bot',
+    };
+
+    if (config.avatarUrl) {
+      body.avatar_url = config.avatarUrl;
+    }
+
+    const result = await sendWebhook({
+      url: webhookUrl,
+      method: 'POST',
+      body,
+      data,
+    });
+
+    return result;
+  },
+
+  /**
+   * Send Slack message action
+   * Uses Bot API if channelId provided and bot configured, otherwise falls back to webhook
+   * @param {Object} config - Action config
+   * @param {Object} ingredients - Data from trigger
+   * @returns {Promise<Object>}
+   */
+  async sendSlackAction(config, ingredients) {
+    // Prepare data for template substitution
+    const data = {
+      ...ingredients,
+      timestamp: ingredients.timestamp || new Date().toISOString(),
+    };
+
+    // Process message template
+    const message = processTemplate(config.message, data);
+
+    // Try Bot API if channelId provided and bot configured
+    if (config.channelId && slackBot.isConfigured()) {
+      return await slackBot.sendMessage(config.channelId, message);
+    }
+
+    // Fall back to webhook
+    const webhookUrl = config.webhookUrl || process.env.SLACK_WEBHOOK_URL;
+
+    if (!webhookUrl) {
+      return {
+        success: false,
+        error:
+          'No channelId with bot token, and no webhook URL configured. Either provide channelId (with SLACK_BOT_TOKEN in .env) or webhookUrl.',
+      };
+    }
+
+    const body = {
+      text: config.message,
+      username: config.username || 'RuleX Bot',
+      icon_emoji: config.iconEmoji || ':robot_face:',
+    };
+
+    const result = await sendWebhook({
+      url: webhookUrl,
+      method: 'POST',
+      body,
+      data,
+    });
+
+    return result;
+  },
+
+  /**
+   * Get Discord channels (for frontend dropdown)
+   * @returns {Promise<Array>}
+   */
+  async getDiscordChannels() {
+    if (!discordBot.isConfigured()) {
+      return { success: false, error: 'DISCORD_BOT_TOKEN not configured', channels: [] };
+    }
+    try {
+      const channels = await discordBot.getAllChannels();
+      return { success: true, channels };
+    } catch (error) {
+      return { success: false, error: error.message, channels: [] };
+    }
+  },
+
+  /**
+   * Get Slack channels (for frontend dropdown)
+   * @returns {Promise<Array>}
+   */
+  async getSlackChannels() {
+    if (!slackBot.isConfigured()) {
+      return { success: false, error: 'SLACK_BOT_TOKEN not configured', channels: [] };
+    }
+    try {
+      const channels = await slackBot.getChannels();
+      return { success: true, channels };
+    } catch (error) {
+      return { success: false, error: error.message, channels: [] };
+    }
+  },
+
+  /**
    * Check if email is configured
    * @returns {boolean}
    */
@@ -266,6 +467,31 @@ module.exports = {
   },
 
   /**
+   * Check if Discord bot is configured
+   * @returns {boolean}
+   */
+  isDiscordBotConfigured() {
+    return discordBot.isConfigured();
+  },
+
+  /**
+   * Check if Slack bot is configured
+   * @returns {boolean}
+   */
+  isSlackBotConfigured() {
+    return slackBot.isConfigured();
+  },
+
+  // Keep backward compatibility
+  isDiscordConfigured() {
+    return discordBot.isConfigured() || !!process.env.DISCORD_WEBHOOK_URL;
+  },
+
+  isSlackConfigured() {
+    return slackBot.isConfigured() || !!process.env.SLACK_WEBHOOK_URL;
+  },
+
+  /**
    * Initialize the service
    */
   async initialize() {
@@ -276,6 +502,8 @@ module.exports = {
       {
         emailConfigured: isEmailConfigured(),
         telegramConfigured: this.isTelegramConfigured(),
+        discordBotConfigured: discordBot.isConfigured(),
+        slackBotConfigured: slackBot.isConfigured(),
       },
       'Notification service initialized'
     );
