@@ -8,6 +8,8 @@ const helmet = require('helmet');
 
 const errorHandler = require('./api/middlewares/errorHandler');
 const routes = require('./api/routes');
+const schedulerRoutes = require('./routes/scheduler.routes');
+const { router: adminRoutes } = require('./routes/admin.routes');
 
 const app = express();
 
@@ -21,6 +23,10 @@ app.use(express.urlencoded({ extended: true }));
 
 // API routes
 app.use('/api', routes);
+app.use('/api/scheduler', schedulerRoutes);
+
+// Admin routes
+app.use('/admin', adminRoutes);
 
 // Health check
 app.get('/health', (_req, res) => {
