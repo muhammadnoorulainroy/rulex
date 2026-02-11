@@ -46,12 +46,15 @@ router.get('/status', async (req, res) => {
   try {
     const workerStatus = getWorkerStatus();
     const timeService = require('../services/time');
+    const ruleEngine = require('../core/ruleEngine');
     const queueStats = await timeService.getStats();
+    const engineStatus = ruleEngine.getStatus();
 
     res.json({
       status: 'healthy',
       worker: workerStatus,
       queue: queueStats,
+      ruleEngine: engineStatus,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {

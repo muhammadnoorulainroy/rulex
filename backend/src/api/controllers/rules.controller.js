@@ -5,6 +5,7 @@
 
 const asyncHandler = require('../../utils/asyncHandler');
 const ruleRepository = require('../../repositories/rule.repository');
+const ruleEngine = require('../../core/ruleEngine');
 const { NotFoundError } = require('../../utils/errors');
 
 /**
@@ -46,6 +47,9 @@ exports.getById = asyncHandler(async (req, res) => {
 exports.create = asyncHandler(async (req, res) => {
   const rule = await ruleRepository.create(req.body);
 
+  // Sync with Rule Engine (schedules triggers if needed)
+  await ruleEngine.addOrUpdateRule(rule.id);
+
   res.status(201).json({
     success: true,
     data: rule,
@@ -64,6 +68,9 @@ exports.update = asyncHandler(async (req, res) => {
     throw new NotFoundError(`Rule with ID ${req.params.id} not found`);
   }
 
+  // Sync with Rule Engine (reschedules triggers if needed)
+  await ruleEngine.addOrUpdateRule(rule.id);
+
   res.json({
     success: true,
     data: rule,
@@ -76,11 +83,15 @@ exports.update = asyncHandler(async (req, res) => {
  * DELETE /api/rules/:id
  */
 exports.delete = asyncHandler(async (req, res) => {
-  const rule = await ruleRepository.delete(req.params.id);
+  const ruleId = req.params.id;
+  const rule = await ruleRepository.delete(ruleId);
 
   if (!rule) {
-    throw new NotFoundError(`Rule with ID ${req.params.id} not found`);
+    throw new NotFoundError(`Rule with ID ${ruleId} not found`);
   }
+
+  // Remove from Rule Engine (unschedules triggers)
+  await ruleEngine.removeRule(ruleId);
 
   res.status(204).send();
 });
@@ -95,6 +106,9 @@ exports.toggle = asyncHandler(async (req, res) => {
   if (!rule) {
     throw new NotFoundError(`Rule with ID ${req.params.id} not found`);
   }
+
+  // Sync with Rule Engine (schedules/unschedules based on active status)
+  await ruleEngine.addOrUpdateRule(rule.id);
 
   res.json({
     success: true,
