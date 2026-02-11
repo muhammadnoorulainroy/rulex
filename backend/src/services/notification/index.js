@@ -58,7 +58,6 @@ module.exports = {
         },
         required: ['to', 'subject', 'body'],
       },
-      // No 'accepts' - works with ANY trigger data
     },
     {
       id: 'http_webhook',
@@ -101,7 +100,6 @@ module.exports = {
         },
         required: ['url'],
       },
-      // No 'accepts' - works with ANY trigger data
     },
     {
       id: 'send_telegram',
@@ -124,7 +122,6 @@ module.exports = {
         },
         required: ['message'],
       },
-      // No 'accepts' - works with ANY trigger data
     },
     {
       id: 'send_discord',
@@ -218,14 +215,10 @@ module.exports = {
 
   /**
    * Send email action
-   * @param {Object} config - Action config
-   * @param {Object} ingredients - Data from trigger
-   * @returns {Promise<Object>}
    */
   async sendEmailAction(config, ingredients) {
     const { to, subject, body, isHtml = false } = config;
 
-    // Prepare data for template substitution
     const data = {
       ...ingredients,
       timestamp: ingredients.timestamp || new Date().toISOString(),
@@ -245,20 +238,15 @@ module.exports = {
 
   /**
    * Send webhook action
-   * @param {Object} config - Action config
-   * @param {Object} ingredients - Data from trigger
-   * @returns {Promise<Object>}
    */
   async sendWebhookAction(config, ingredients) {
     const { url, method = 'POST', headers = {}, body, timeout = 10000 } = config;
 
-    // Prepare data for template substitution - pass ALL trigger data
     const data = {
       ...ingredients,
       timestamp: ingredients.timestamp || new Date().toISOString(),
     };
 
-    // If no body provided for POST, send all ingredients as JSON
     const requestBody = body || (method === 'POST' ? ingredients : undefined);
 
     const result = await sendWebhook({
@@ -275,29 +263,19 @@ module.exports = {
 
   /**
    * Send Telegram message action
-   * @param {Object} config - Action config
-   * @param {Object} ingredients - Data from trigger
-   * @returns {Promise<Object>}
    */
   async sendTelegramAction(config, ingredients) {
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
     const chatId = config.chatId || process.env.TELEGRAM_CHAT_ID;
 
     if (!botToken) {
-      return {
-        success: false,
-        error: 'TELEGRAM_BOT_TOKEN not configured in .env',
-      };
+      return { success: false, error: 'TELEGRAM_BOT_TOKEN not configured in .env' };
     }
 
     if (!chatId) {
-      return {
-        success: false,
-        error: 'Chat ID not provided and TELEGRAM_CHAT_ID not configured in .env',
-      };
+      return { success: false, error: 'Chat ID not provided and TELEGRAM_CHAT_ID not configured in .env' };
     }
 
-    // Prepare data for template substitution
     const data = {
       ...ingredients,
       timestamp: ingredients.timestamp || new Date().toISOString(),
@@ -319,27 +297,19 @@ module.exports = {
 
   /**
    * Send Discord message action
-   * Uses Bot API if channelId provided and bot configured, otherwise falls back to webhook
-   * @param {Object} config - Action config
-   * @param {Object} ingredients - Data from trigger
-   * @returns {Promise<Object>}
    */
   async sendDiscordAction(config, ingredients) {
-    // Prepare data for template substitution
     const data = {
       ...ingredients,
       timestamp: ingredients.timestamp || new Date().toISOString(),
     };
 
-    // Process message template
     const message = processTemplate(config.message, data);
 
-    // Try Bot API if channelId provided and bot configured
     if (config.channelId && discordBot.isConfigured()) {
       return await discordBot.sendMessage(config.channelId, message);
     }
 
-    // Fall back to webhook
     const webhookUrl = config.webhookUrl || process.env.DISCORD_WEBHOOK_URL;
 
     if (!webhookUrl) {
@@ -371,27 +341,19 @@ module.exports = {
 
   /**
    * Send Slack message action
-   * Uses Bot API if channelId provided and bot configured, otherwise falls back to webhook
-   * @param {Object} config - Action config
-   * @param {Object} ingredients - Data from trigger
-   * @returns {Promise<Object>}
    */
   async sendSlackAction(config, ingredients) {
-    // Prepare data for template substitution
     const data = {
       ...ingredients,
       timestamp: ingredients.timestamp || new Date().toISOString(),
     };
 
-    // Process message template
     const message = processTemplate(config.message, data);
 
-    // Try Bot API if channelId provided and bot configured
     if (config.channelId && slackBot.isConfigured()) {
       return await slackBot.sendMessage(config.channelId, message);
     }
 
-    // Fall back to webhook
     const webhookUrl = config.webhookUrl || process.env.SLACK_WEBHOOK_URL;
 
     if (!webhookUrl) {
@@ -420,7 +382,6 @@ module.exports = {
 
   /**
    * Get Discord channels (for frontend dropdown)
-   * @returns {Promise<Array>}
    */
   async getDiscordChannels() {
     if (!discordBot.isConfigured()) {
@@ -436,7 +397,6 @@ module.exports = {
 
   /**
    * Get Slack channels (for frontend dropdown)
-   * @returns {Promise<Array>}
    */
   async getSlackChannels() {
     if (!slackBot.isConfigured()) {
@@ -452,7 +412,6 @@ module.exports = {
 
   /**
    * Check if email is configured
-   * @returns {boolean}
    */
   isEmailConfigured() {
     return isEmailConfigured();
@@ -460,7 +419,6 @@ module.exports = {
 
   /**
    * Check if Telegram is configured
-   * @returns {boolean}
    */
   isTelegramConfigured() {
     return !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID);
@@ -468,7 +426,6 @@ module.exports = {
 
   /**
    * Check if Discord bot is configured
-   * @returns {boolean}
    */
   isDiscordBotConfigured() {
     return discordBot.isConfigured();
@@ -476,13 +433,11 @@ module.exports = {
 
   /**
    * Check if Slack bot is configured
-   * @returns {boolean}
    */
   isSlackBotConfigured() {
     return slackBot.isConfigured();
   },
 
-  // Keep backward compatibility
   isDiscordConfigured() {
     return discordBot.isConfigured() || !!process.env.DISCORD_WEBHOOK_URL;
   },
@@ -495,7 +450,6 @@ module.exports = {
    * Initialize the service
    */
   async initialize() {
-    // Initialize email transporter if configured
     initializeTransporter();
 
     logger.info(
