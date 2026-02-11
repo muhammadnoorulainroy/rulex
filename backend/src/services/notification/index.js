@@ -297,6 +297,10 @@ module.exports = {
 
   /**
    * Send Discord message action
+   * Uses Bot API if channelId provided and bot configured, otherwise falls back to webhook
+   * @param {Object} config - Action config
+   * @param {Object} ingredients - Data from trigger
+   * @returns {Promise<Object>}
    */
   async sendDiscordAction(config, ingredients) {
     const data = {
@@ -341,6 +345,10 @@ module.exports = {
 
   /**
    * Send Slack message action
+   * Uses Bot API if channelId provided and bot configured, otherwise falls back to webhook
+   * @param {Object} config - Action config
+   * @param {Object} ingredients - Data from trigger
+   * @returns {Promise<Object>}
    */
   async sendSlackAction(config, ingredients) {
     const data = {
@@ -382,6 +390,7 @@ module.exports = {
 
   /**
    * Get Discord channels (for frontend dropdown)
+   * @returns {Promise<Array>}
    */
   async getDiscordChannels() {
     if (!discordBot.isConfigured()) {
@@ -397,6 +406,7 @@ module.exports = {
 
   /**
    * Get Slack channels (for frontend dropdown)
+   * @returns {Promise<Array>}
    */
   async getSlackChannels() {
     if (!slackBot.isConfigured()) {
@@ -426,6 +436,7 @@ module.exports = {
 
   /**
    * Check if Discord bot is configured
+   * @returns {boolean}
    */
   isDiscordBotConfigured() {
     return discordBot.isConfigured();
@@ -433,11 +444,13 @@ module.exports = {
 
   /**
    * Check if Slack bot is configured
+   * @returns {boolean}
    */
   isSlackBotConfigured() {
     return slackBot.isConfigured();
   },
 
+  // Keep backward compatibility
   isDiscordConfigured() {
     return discordBot.isConfigured() || !!process.env.DISCORD_WEBHOOK_URL;
   },
