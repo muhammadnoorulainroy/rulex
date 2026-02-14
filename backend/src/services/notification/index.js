@@ -303,17 +303,21 @@ module.exports = {
    * @returns {Promise<Object>}
    */
   async sendDiscordAction(config, ingredients) {
+    // Prepare data for template substitution
     const data = {
       ...ingredients,
       timestamp: ingredients.timestamp || new Date().toISOString(),
     };
 
+    // Process message template
     const message = processTemplate(config.message, data);
 
+    // Try Bot API if channelId provided and bot configured
     if (config.channelId && discordBot.isConfigured()) {
       return await discordBot.sendMessage(config.channelId, message);
     }
 
+    // Fall back to webhook
     const webhookUrl = config.webhookUrl || process.env.DISCORD_WEBHOOK_URL;
 
     if (!webhookUrl) {
@@ -351,17 +355,21 @@ module.exports = {
    * @returns {Promise<Object>}
    */
   async sendSlackAction(config, ingredients) {
+    // Prepare data for template substitution
     const data = {
       ...ingredients,
       timestamp: ingredients.timestamp || new Date().toISOString(),
     };
 
+    // Process message template
     const message = processTemplate(config.message, data);
 
+    // Try Bot API if channelId provided and bot configured
     if (config.channelId && slackBot.isConfigured()) {
       return await slackBot.sendMessage(config.channelId, message);
     }
 
+    // Fall back to webhook
     const webhookUrl = config.webhookUrl || process.env.SLACK_WEBHOOK_URL;
 
     if (!webhookUrl) {
