@@ -21,10 +21,10 @@ const RULE_INCLUDE = {
   },
 };
 
-async function executeRule(ruleId) {
+async function executeRule(ruleId, eventIngredients = null) {
   const startTime = Date.now();
 
-  logger.info({ ruleId }, 'Starting rule execution');
+  logger.info({ ruleId, hasEventData: !!eventIngredients }, 'Starting rule execution');
 
   try {
     const rule = await fetchRule(ruleId);
@@ -39,7 +39,11 @@ async function executeRule(ruleId) {
       });
     }
 
-    const ingredients = await gatherIngredients(rule.triggers);
+    // Use pre-collected event data when available (event-based triggers),
+    // otherwise gather from services (scheduled triggers)
+    const ingredients = eventIngredients
+      ? { timestamp: new Date().toISOString(), ...eventIngredients }
+      : await gatherIngredients(rule.triggers);
 
     logger.debug(
       { ruleId, ingredientKeys: Object.keys(ingredients) },
@@ -87,10 +91,7 @@ async function executeRule(ruleId) {
       executionTimeMs,
     });
 
-    logger.error(
-      { ruleId, error: error.message, executionTimeMs },
-      'Rule execution failed'
-    );
+    logger.error({ ruleId, error: error.message, executionTimeMs }, 'Rule execution failed');
 
     return buildResult(ruleId, {
       success: false,
@@ -141,10 +142,7 @@ async function executeActions(rule, ingredients) {
       const actionSuccess = result?.success !== false;
 
       if (!actionSuccess) {
-        logger.warn(
-          { ...actionMeta, error: result?.error },
-          'Action returned failure result'
-        );
+        logger.warn({ ...actionMeta, error: result?.error }, 'Action returned failure result');
       }
 
       results.push({
@@ -217,6 +215,21 @@ async function gatherIngredients(ruleTriggers) {
       }
     }
 
+    // Handle data enrichment for time-based triggers
+    const enrichment = ruleTrigger.enrichment || triggerConfig.enrichment;
+    if (enrichment) {
+      try {
+        const enrichedData = await fetchEnrichmentData(enrichment);
+        Object.assign(ingredients, enrichedData);
+        logger.info(
+          { enrichmentKeys: Object.keys(enrichedData) },
+          'Enriched trigger with additional data'
+        );
+      } catch (error) {
+        logger.warn({ error: error.message }, 'Failed to fetch enrichment data');
+      }
+    }
+
     // Don't overwrite service data with raw config
     for (const [key, val] of Object.entries(triggerConfig)) {
       if (!(key in ingredients)) {
@@ -226,6 +239,67 @@ async function gatherIngredients(ruleTriggers) {
   }
 
   return ingredients;
+}
+
+async function fetchEnrichmentData(enrichment) {
+  const enrichedData = {};
+
+  // Fetch sensor data from SensorService in-memory state.
+  // Prefixed with "room" to avoid collision with weather data keys.
+  if (enrichment.sensor?.enabled) {
+    try {
+      const sensorService = serviceRegistry.getService('sensor');
+      if (sensorService) {
+        const zone = enrichment.sensor.zone || 'default';
+        const tempState = sensorService.getTemperatureState(zone);
+        const humState = sensorService.getHumidityState(zone);
+        const presState = sensorService.getPresenceState(zone);
+
+        enrichedData.roomZone = zone;
+
+        if (tempState && tempState.temperature !== null && tempState.temperature !== undefined) {
+          enrichedData.roomTemperature = tempState.temperature;
+          if (tempState.deviceId) enrichedData.roomDeviceId = tempState.deviceId;
+        }
+
+        if (humState && humState.humidity !== null && humState.humidity !== undefined) {
+          enrichedData.roomHumidity = humState.humidity;
+        }
+
+        if (presState) {
+          enrichedData.roomPresence = presState.present;
+        }
+
+        logger.debug(
+          { zone, roomTemp: tempState?.temperature, roomHumidity: humState?.humidity },
+          'Fetched sensor enrichment data from service state'
+        );
+      } else {
+        logger.warn('Sensor service not found in registry for enrichment');
+      }
+    } catch (error) {
+      logger.warn({ error: error.message }, 'Failed to fetch sensor enrichment');
+    }
+  }
+
+  // Fetch weather data
+  if (enrichment.weather?.enabled && enrichment.weather.location) {
+    try {
+      const weatherService = serviceRegistry.getService('weather service');
+      if (weatherService && typeof weatherService.fetch === 'function') {
+        const weatherData = await weatherService.fetch(enrichment.weather.location);
+        Object.assign(enrichedData, weatherData);
+        logger.debug(
+          { location: enrichment.weather.location.name, temp: weatherData.temperature },
+          'Fetched weather enrichment data'
+        );
+      }
+    } catch (error) {
+      logger.warn({ error: error.message }, 'Failed to fetch weather enrichment');
+    }
+  }
+
+  return enrichedData;
 }
 
 async function executeAction(ruleAction, ingredients) {
@@ -260,9 +334,8 @@ function buildResult(ruleId, data) {
 
 async function safeLogExecution(ruleId, data) {
   try {
-    await prisma.ruleExecution.create({
-      data: { ruleId, ...data },
-    });
+    const ruleLogRepository = require('../repositories/ruleLog.repository');
+    await ruleLogRepository.create({ ruleId, ...data });
   } catch (err) {
     logger.error({ ruleId, error: err.message }, 'Failed to log rule execution to database');
   }
