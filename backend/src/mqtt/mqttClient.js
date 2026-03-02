@@ -29,30 +29,35 @@
 const mqtt = require('mqtt');
 const { EventEmitter } = require('events');
 const logger = require('../utils/logger');
-const { mqttConfig, getMqttClientOptions, resolveTopic, validateConfig } = require('../config/mqtt.config');
+const {
+  mqttConfig,
+  getMqttClientOptions,
+  resolveTopic,
+  validateConfig,
+} = require('../config/mqtt.config');
 
 class MqttClient extends EventEmitter {
   constructor() {
     super();
-    
+
     /** @type {mqtt.MqttClient|null} */
     this.client = null;
-    
+
     /** @type {boolean} */
     this.isConnected = false;
-    
+
     /** @type {boolean} */
     this.isConnecting = false;
-    
+
     /** @type {Map<string, Set<Function>>} Topic -> callback handlers */
     this.subscriptions = new Map();
-    
+
     /** @type {number} */
     this.reconnectAttempts = 0;
-    
+
     /** @type {number} Maximum reconnect attempts before giving up */
     this.maxReconnectAttempts = 10;
-    
+
     /** @type {Object} Connection metrics */
     this.metrics = {
       messagesPublished: 0,
@@ -62,6 +67,8 @@ class MqttClient extends EventEmitter {
       lastDisconnectedAt: null,
       lastMessageAt: null,
     };
+
+    this.on('error', () => {});
   }
 
   /**
@@ -95,7 +102,7 @@ class MqttClient extends EventEmitter {
 
     return new Promise((resolve, reject) => {
       const options = getMqttClientOptions();
-      
+
       logger.info(
         { brokerUrl: mqttConfig.brokerUrl, clientId: options.clientId },
         'Connecting to MQTT broker...'
@@ -110,10 +117,7 @@ class MqttClient extends EventEmitter {
         this.reconnectAttempts = 0;
         this.metrics.lastConnectedAt = new Date().toISOString();
 
-        logger.info(
-          { brokerUrl: mqttConfig.brokerUrl },
-          'Successfully connected to MQTT broker'
-        );
+        logger.info({ brokerUrl: mqttConfig.brokerUrl }, 'Successfully connected to MQTT broker');
 
         // Re-subscribe to all topics after reconnection
         this._resubscribeAll();
@@ -124,14 +128,14 @@ class MqttClient extends EventEmitter {
 
       // Connection error
       this.client.on('error', (error) => {
-        logger.error(
-          { error: error.message, code: error.code },
-          'MQTT connection error'
-        );
+        logger.error({ error: error.message, code: error.code }, 'MQTT connection error');
 
         if (this.isConnecting) {
           this.isConnecting = false;
+          this.client.end(true);
+          this.client = null;
           reject(error);
+          return;
         }
 
         this.emit('error', error);
@@ -180,10 +184,7 @@ class MqttClient extends EventEmitter {
             message = payload.toString();
           }
 
-          logger.debug(
-            { topic, qos: packet.qos, retain: packet.retain },
-            'MQTT message received'
-          );
+          logger.debug({ topic, qos: packet.qos, retain: packet.retain }, 'MQTT message received');
 
           // Route to topic-specific handlers
           this._routeMessage(topic, message, packet);
@@ -191,10 +192,7 @@ class MqttClient extends EventEmitter {
           // Emit generic message event
           this.emit('message', { topic, message, packet });
         } catch (error) {
-          logger.error(
-            { topic, error: error.message },
-            'Error processing MQTT message'
-          );
+          logger.error({ topic, error: error.message }, 'Error processing MQTT message');
         }
       });
 
@@ -228,13 +226,13 @@ class MqttClient extends EventEmitter {
 
     return new Promise((resolve) => {
       logger.info('Disconnecting from MQTT broker...');
-      
+
       this.client.end(force, {}, () => {
         this.isConnected = false;
         this.isConnecting = false;
         this.client = null;
         this.subscriptions.clear();
-        
+
         logger.info('Disconnected from MQTT broker');
         resolve();
       });
@@ -255,9 +253,7 @@ class MqttClient extends EventEmitter {
       throw new Error('MQTT client not connected');
     }
 
-    const payload = typeof message === 'string' 
-      ? message 
-      : JSON.stringify(message);
+    const payload = typeof message === 'string' ? message : JSON.stringify(message);
 
     const publishOptions = {
       qos: options.qos ?? mqttConfig.defaultQos,
@@ -267,10 +263,7 @@ class MqttClient extends EventEmitter {
     return new Promise((resolve, reject) => {
       this.client.publish(topic, payload, publishOptions, (error) => {
         if (error) {
-          logger.error(
-            { topic, error: error.message },
-            'Failed to publish MQTT message'
-          );
+          logger.error({ topic, error: error.message }, 'Failed to publish MQTT message');
           reject(error);
         } else {
           this.metrics.messagesPublished++;
@@ -303,10 +296,7 @@ class MqttClient extends EventEmitter {
     return new Promise((resolve, reject) => {
       this.client.subscribe(topic, subscribeOptions, (error, granted) => {
         if (error) {
-          logger.error(
-            { topic, error: error.message },
-            'Failed to subscribe to MQTT topic'
-          );
+          logger.error({ topic, error: error.message }, 'Failed to subscribe to MQTT topic');
           reject(error);
         } else {
           // Track subscription
@@ -317,10 +307,7 @@ class MqttClient extends EventEmitter {
             this.subscriptions.get(topic).add(handler);
           }
 
-          logger.info(
-            { topic, qos: granted[0]?.qos },
-            'Subscribed to MQTT topic'
-          );
+          logger.info({ topic, qos: granted[0]?.qos }, 'Subscribed to MQTT topic');
           resolve();
         }
       });
@@ -352,10 +339,7 @@ class MqttClient extends EventEmitter {
       return new Promise((resolve, reject) => {
         this.client.unsubscribe(topic, (error) => {
           if (error) {
-            logger.error(
-              { topic, error: error.message },
-              'Failed to unsubscribe from MQTT topic'
-            );
+            logger.error({ topic, error: error.message }, 'Failed to unsubscribe from MQTT topic');
             reject(error);
           } else {
             this.subscriptions.delete(topic);
@@ -444,10 +428,7 @@ class MqttClient extends EventEmitter {
         try {
           handler(message, topic, packet);
         } catch (error) {
-          logger.error(
-            { topic, error: error.message },
-            'Error in MQTT message handler'
-          );
+          logger.error({ topic, error: error.message }, 'Error in MQTT message handler');
         }
       }
     }
@@ -522,10 +503,7 @@ class MqttClient extends EventEmitter {
     for (const topic of this.subscriptions.keys()) {
       this.client.subscribe(topic, { qos: mqttConfig.defaultQos }, (error) => {
         if (error) {
-          logger.error(
-            { topic, error: error.message },
-            'Failed to re-subscribe to topic'
-          );
+          logger.error({ topic, error: error.message }, 'Failed to re-subscribe to topic');
         } else {
           logger.debug({ topic }, 'Re-subscribed to topic');
         }
@@ -536,4 +514,3 @@ class MqttClient extends EventEmitter {
 
 // Export singleton instance
 module.exports = new MqttClient();
-
