@@ -13,6 +13,7 @@ import RulesPage from '@/pages/RulesPage';
 import CreateRulePage from '@/pages/CreateRulePage';
 import EditRulePage from '@/pages/EditRulePage';
 import HistoryPage from '@/pages/HistoryPage';
+import HeatingPage from '@/pages/HeatingPage';
 import NotFoundPage from '@/pages/NotFoundPage';
 
 export const router = createBrowserRouter([
@@ -24,6 +25,7 @@ export const router = createBrowserRouter([
       { path: '/rules/create', element: <CreateRulePage /> },
       { path: '/rules/:id/edit', element: <EditRulePage /> },
       { path: '/history', element: <HistoryPage /> },
+      { path: '/heating', element: <HeatingPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
