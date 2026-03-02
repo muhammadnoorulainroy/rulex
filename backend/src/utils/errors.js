@@ -36,6 +36,12 @@ class DatabaseError extends AppError {
   }
 }
 
+class BadRequestError extends AppError {
+  constructor(message) {
+    super(message, 400);
+  }
+}
+
 class ConflictError extends AppError {
   constructor(message) {
     super(message, 409);
@@ -51,17 +57,13 @@ function mapPrismaError(error) {
   // P2002: Unique constraint violation
   if (error.code === 'P2002') {
     const fields = error.meta?.target?.join(', ') || 'field';
-    return new ConflictError(
-      `A record with this ${fields} already exists`
-    );
+    return new ConflictError(`A record with this ${fields} already exists`);
   }
 
   // P2003: Foreign key constraint violation
   if (error.code === 'P2003') {
     const field = error.meta?.field_name || 'reference';
-    return new ValidationError(
-      `Invalid reference: ${field} does not exist`
-    );
+    return new ValidationError(`Invalid reference: ${field} does not exist`);
   }
 
   // P2025: Record not found
@@ -71,9 +73,7 @@ function mapPrismaError(error) {
 
   // P2014: Relation violation
   if (error.code === 'P2014') {
-    return new ValidationError(
-      'Cannot perform operation: related records exist'
-    );
+    return new ValidationError('Cannot perform operation: related records exist');
   }
 
   // P1001: Can't reach database
@@ -87,10 +87,7 @@ function mapPrismaError(error) {
   }
 
   // Generic database error
-  return new DatabaseError(
-    'A database error occurred',
-    error
-  );
+  return new DatabaseError('A database error occurred', error);
 }
 
 /**
@@ -124,6 +121,7 @@ module.exports = {
   AppError,
   NotFoundError,
   ValidationError,
+  BadRequestError,
   DatabaseError,
   ConflictError,
   mapPrismaError,

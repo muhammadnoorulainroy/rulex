@@ -56,8 +56,12 @@ class ServiceRegistry {
 
         if (fs.existsSync(servicePath)) {
           try {
-            const service = require(servicePath);
-            this.register(service);
+            const serviceExport = require(servicePath);
+            // Support both single service and array of services
+            const services = Array.isArray(serviceExport) ? serviceExport : [serviceExport];
+            for (const service of services) {
+              this.register(service);
+            }
           } catch (error) {
             logger.error(
               {

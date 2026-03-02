@@ -1,5 +1,6 @@
 // Time-based triggers via BullMQ scheduling
 
+const BaseService = require('../../core/BaseService');
 const {
   scheduleRule,
   removeRuleSchedule,
@@ -86,168 +87,187 @@ function validateTriggerConfig(triggerId, config) {
   }
 }
 
-const timeService = {
-  id: 'time',
-  name: 'Time Service',
-  description: 'Schedule rules to run at specific times, intervals, or sun events',
-  version: '1.0.0',
-  serviceType: 'TIME',
-  protocol: 'INTERNAL',
+class TimeService extends BaseService {
+  constructor() {
+    super({
+      id: 'time',
+      name: 'Time Service',
+      description: 'Schedule rules to run at specific times, intervals, or sun events',
+      serviceType: 'TIME',
+      protocol: 'INTERNAL',
+      version: '1.0.0',
+    });
 
-  triggers: [
-    {
-      id: 'interval',
-      name: 'Every X Minutes',
-      description: `Trigger at regular intervals (${MIN_INTERVAL_MINUTES}-${MAX_INTERVAL_MINUTES} minutes)`,
-      triggerType: 'SCHEDULED',
-      configSchema: {
-        type: 'object',
-        properties: {
-          minutes: {
-            type: 'integer',
-            minimum: MIN_INTERVAL_MINUTES,
-            maximum: MAX_INTERVAL_MINUTES,
-            description: 'Interval in minutes',
-            placeholder: 10,
-          },
-        },
-        required: ['minutes'],
-      },
-      provides: ['timestamp', 'interval'],
-    },
-    {
-      id: 'daily',
-      name: 'Daily at Time',
-      description: 'Trigger once per day at a specific time',
-      triggerType: 'SCHEDULED',
-      configSchema: {
-        type: 'object',
-        properties: {
-          time: {
-            type: 'string',
-            pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$',
-            description: 'Time in HH:MM format (24-hour)',
-            placeholder: '09:00',
-          },
-          timezone: {
-            type: 'string',
-            description: `Timezone (default: ${DEFAULT_TIMEZONE})`,
-            default: DEFAULT_TIMEZONE,
-          },
-        },
-        required: ['time'],
-      },
-      provides: ['timestamp', 'scheduledTime'],
-    },
-    {
-      id: 'weekly',
-      name: 'Weekly Schedule',
-      description: 'Trigger on specific days of the week',
-      triggerType: 'SCHEDULED',
-      configSchema: {
-        type: 'object',
-        properties: {
-          days: {
-            type: 'array',
-            items: {
-              type: 'string',
-              enum: Object.keys(DAY_MAP),
+    this.triggers = [
+      {
+        id: 'interval',
+        name: 'Every X Minutes',
+        description: `Trigger at regular intervals (${MIN_INTERVAL_MINUTES}-${MAX_INTERVAL_MINUTES} minutes)`,
+        triggerType: 'SCHEDULED',
+        supportsEnrichment: true,
+        defaultTemplate: 'Scheduled task executed at {{timestamp}}',
+        configSchema: {
+          type: 'object',
+          properties: {
+            minutes: {
+              type: 'integer',
+              minimum: MIN_INTERVAL_MINUTES,
+              maximum: MAX_INTERVAL_MINUTES,
+              description: 'Interval in minutes',
+              placeholder: 10,
             },
-            description: 'Days to trigger',
-            placeholder: ['MON', 'WED', 'FRI'],
           },
-          time: {
-            type: 'string',
-            pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$',
-            description: 'Time in HH:MM format (24-hour)',
-            placeholder: '09:00',
-          },
-          timezone: {
-            type: 'string',
-            description: `Timezone (default: ${DEFAULT_TIMEZONE})`,
-            default: DEFAULT_TIMEZONE,
-          },
+          required: ['minutes'],
         },
-        required: ['days', 'time'],
+        ingredients: ['timestamp', 'interval'],
       },
-      provides: ['timestamp', 'scheduledTime', 'dayOfWeek'],
-    },
-    {
-      id: 'sunrise',
-      name: 'At Sunrise',
-      description: 'Trigger at sunrise for a location',
-      triggerType: 'SCHEDULED',
-      configSchema: {
-        type: 'object',
-        properties: {
-          location: {
-            type: 'string',
-            description: 'Location name or "lat,lng" coordinates',
-            placeholder: 'Saint-Etienne',
+      {
+        id: 'daily',
+        name: 'Daily at Time',
+        description: 'Trigger once per day at a specific time',
+        triggerType: 'SCHEDULED',
+        supportsEnrichment: true,
+        defaultTemplate: 'Daily task ran at {{scheduledTime}}',
+        configSchema: {
+          type: 'object',
+          properties: {
+            time: {
+              type: 'string',
+              pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$',
+              description: 'Time in HH:MM format (24-hour)',
+              placeholder: '09:00',
+            },
+            timezone: {
+              type: 'string',
+              description: `Timezone (default: ${DEFAULT_TIMEZONE})`,
+              default: DEFAULT_TIMEZONE,
+              hidden: true,
+            },
           },
-          offsetMinutes: {
-            type: 'integer',
-            minimum: -MAX_OFFSET_MINUTES,
-            maximum: MAX_OFFSET_MINUTES,
-            description: 'Minutes before (-) or after (+) sunrise',
-            default: 0,
-          },
+          required: ['time'],
         },
-        required: ['location'],
+        ingredients: ['timestamp', 'scheduledTime'],
       },
-      provides: ['timestamp', 'sunriseTime', 'location'],
-    },
-    {
-      id: 'sunset',
-      name: 'At Sunset',
-      description: 'Trigger at sunset for a location',
-      triggerType: 'SCHEDULED',
-      configSchema: {
-        type: 'object',
-        properties: {
-          location: {
-            type: 'string',
-            description: 'Location name or "lat,lng" coordinates',
-            placeholder: 'Saint-Etienne',
+      {
+        id: 'weekly',
+        name: 'Weekly Schedule',
+        description: 'Trigger on specific days of the week',
+        triggerType: 'SCHEDULED',
+        supportsEnrichment: true,
+        defaultTemplate: 'Weekly task ran on {{dayOfWeek}} at {{scheduledTime}}',
+        configSchema: {
+          type: 'object',
+          properties: {
+            days: {
+              type: 'array',
+              items: {
+                type: 'string',
+                enum: Object.keys(DAY_MAP),
+              },
+              description: 'Days to trigger',
+              placeholder: ['MON', 'WED', 'FRI'],
+            },
+            time: {
+              type: 'string',
+              pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$',
+              description: 'Time in HH:MM format (24-hour)',
+              placeholder: '09:00',
+            },
+            timezone: {
+              type: 'string',
+              description: `Timezone (default: ${DEFAULT_TIMEZONE})`,
+              default: DEFAULT_TIMEZONE,
+              hidden: true,
+            },
           },
-          offsetMinutes: {
-            type: 'integer',
-            minimum: -MAX_OFFSET_MINUTES,
-            maximum: MAX_OFFSET_MINUTES,
-            description: 'Minutes before (-) or after (+) sunset',
-            default: 0,
-          },
+          required: ['days', 'time'],
         },
-        required: ['location'],
+        ingredients: ['timestamp', 'scheduledTime', 'dayOfWeek'],
       },
-      provides: ['timestamp', 'sunsetTime', 'location'],
-    },
-    {
-      id: 'cron',
-      name: 'Cron Expression',
-      description: 'Advanced scheduling using cron syntax',
-      triggerType: 'SCHEDULED',
-      configSchema: {
-        type: 'object',
-        properties: {
-          cron: {
-            type: 'string',
-            description: 'Cron expression (e.g., "0 */10 * * * *" for every 10 min)',
-            placeholder: '0 0 * * *',
+      {
+        id: 'sunrise',
+        name: 'At Sunrise',
+        description: 'Trigger at sunrise for a location',
+        triggerType: 'SCHEDULED',
+        supportsEnrichment: true,
+        defaultTemplate: 'Sunrise triggered at {{timestamp}}',
+        configSchema: {
+          type: 'object',
+          properties: {
+            location: {
+              type: 'string',
+              description: 'Location name or "lat,lng" coordinates',
+              placeholder: 'Saint-Etienne',
+            },
+            offsetMinutes: {
+              type: 'integer',
+              minimum: -MAX_OFFSET_MINUTES,
+              maximum: MAX_OFFSET_MINUTES,
+              description: 'Minutes before (-) or after (+) sunrise',
+              default: 0,
+            },
           },
-          timezone: {
-            type: 'string',
-            description: `Timezone (default: ${DEFAULT_TIMEZONE})`,
-            default: DEFAULT_TIMEZONE,
-          },
+          required: ['location'],
         },
-        required: ['cron'],
+        ingredients: ['timestamp', 'sunriseTime', 'location'],
       },
-      provides: ['timestamp'],
-    },
-  ],
+      {
+        id: 'sunset',
+        name: 'At Sunset',
+        description: 'Trigger at sunset for a location',
+        triggerType: 'SCHEDULED',
+        supportsEnrichment: true,
+        defaultTemplate: 'Sunset triggered at {{timestamp}}',
+        configSchema: {
+          type: 'object',
+          properties: {
+            location: {
+              type: 'string',
+              description: 'Location name or "lat,lng" coordinates',
+              placeholder: 'Saint-Etienne',
+            },
+            offsetMinutes: {
+              type: 'integer',
+              minimum: -MAX_OFFSET_MINUTES,
+              maximum: MAX_OFFSET_MINUTES,
+              description: 'Minutes before (-) or after (+) sunset',
+              default: 0,
+            },
+          },
+          required: ['location'],
+        },
+        ingredients: ['timestamp', 'sunsetTime', 'location'],
+      },
+      {
+        id: 'cron',
+        name: 'Cron Expression',
+        description: 'Advanced scheduling using cron syntax',
+        triggerType: 'SCHEDULED',
+        supportsEnrichment: true,
+        defaultTemplate: 'Cron job executed at {{timestamp}}',
+        configSchema: {
+          type: 'object',
+          properties: {
+            cron: {
+              type: 'string',
+              description: 'Cron expression (e.g., "0 */10 * * * *" for every 10 min)',
+              placeholder: '0 0 * * *',
+            },
+            timezone: {
+              type: 'string',
+              description: `Timezone (default: ${DEFAULT_TIMEZONE})`,
+              default: DEFAULT_TIMEZONE,
+              hidden: true,
+            },
+          },
+          required: ['cron'],
+        },
+        ingredients: ['timestamp'],
+      },
+    ];
 
-  actions: [],
+    this.actions = [];
+  }
 
   getScheduleConfig(trigger, config) {
     const triggerId = trigger.id;
@@ -322,7 +342,7 @@ const timeService = {
       default:
         throw new Error(`Unknown time trigger: ${triggerId}`);
     }
-  },
+  }
 
   async scheduleRule(ruleId, trigger, config) {
     const { scheduleType, scheduleConfig } = this.getScheduleConfig(trigger, config);
@@ -336,12 +356,12 @@ const timeService = {
     });
 
     return { jobId, scheduleType, scheduleConfig };
-  },
+  }
 
   async unscheduleRule(ruleId) {
     logger.info({ ruleId }, 'Removing rule schedule');
     await removeRuleSchedule(ruleId);
-  },
+  }
 
   getTriggerData(trigger, config) {
     const now = new Date();
@@ -381,15 +401,15 @@ const timeService = {
     }
 
     return data;
-  },
+  }
 
   async getScheduledRules() {
     return getScheduledRules();
-  },
+  }
 
   async getStats() {
     return getQueueStats();
-  },
+  }
 
   getSunTimes(location) {
     const coords = getLocationCoords(location);
@@ -407,7 +427,7 @@ const timeService = {
         dusk: times.dusk.toISOString(),
       },
     };
-  },
+  }
 
   async initialize() {
     logger.info(
@@ -415,7 +435,7 @@ const timeService = {
       'Time Service initialized'
     );
     return true;
-  },
+  }
 
   async healthCheck() {
     try {
@@ -431,7 +451,7 @@ const timeService = {
         error: error.message,
       };
     }
-  },
-};
+  }
+}
 
-module.exports = timeService;
+module.exports = new TimeService();

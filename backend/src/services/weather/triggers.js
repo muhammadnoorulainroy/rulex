@@ -9,6 +9,10 @@ const triggers = [
     operators: ['gt', 'lt', 'eq', 'gte', 'lte'],
     defaultOperator: 'lt',
     defaultValue: 20,
+    requiresLocation: true,
+    defaultTemplate:
+      '*Alert!*\nTemperature: {{temperature}}°C\nFeels like: {{feelsLike}}°C\nLocation: {{location}}',
+    ingredients: ['temperature', 'feelsLike', 'location', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -37,6 +41,10 @@ const triggers = [
     operators: ['gt', 'lt', 'eq', 'gte', 'lte'],
     defaultOperator: 'lt',
     defaultValue: 20,
+    requiresLocation: true,
+    defaultTemplate:
+      '*Alert!*\nFeels like: {{feelsLike}}°C (actual {{temperature}}°C)\nLocation: {{location}}',
+    ingredients: ['feelsLike', 'temperature', 'location', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -65,6 +73,9 @@ const triggers = [
     operators: ['gt', 'lt', 'gte', 'lte'],
     defaultOperator: 'lt',
     defaultValue: 15,
+    requiresLocation: true,
+    defaultTemplate: 'Min temperature: {{tempMin}}°C in {{location}}',
+    ingredients: ['tempMin', 'temperature', 'location', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -93,6 +104,9 @@ const triggers = [
     operators: ['gt', 'lt', 'gte', 'lte'],
     defaultOperator: 'gt',
     defaultValue: 25,
+    requiresLocation: true,
+    defaultTemplate: 'Max temperature: {{tempMax}}°C in {{location}}',
+    ingredients: ['tempMax', 'temperature', 'location', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -121,6 +135,9 @@ const triggers = [
     operators: ['gt', 'lt', 'eq', 'gte', 'lte'],
     defaultOperator: 'gt',
     defaultValue: 70,
+    requiresLocation: true,
+    defaultTemplate: 'Humidity: {{humidity}}% in {{location}}\nTemperature: {{temperature}}°C',
+    ingredients: ['humidity', 'temperature', 'location', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -149,6 +166,9 @@ const triggers = [
     operators: ['gt', 'lt', 'eq', 'gte', 'lte'],
     defaultOperator: 'lt',
     defaultValue: 1000,
+    requiresLocation: true,
+    defaultTemplate: 'Pressure: {{pressure}} hPa in {{location}}',
+    ingredients: ['pressure', 'location', 'temperature', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -177,6 +197,9 @@ const triggers = [
     operators: ['gt', 'lt', 'eq', 'gte', 'lte'],
     defaultOperator: 'lt',
     defaultValue: 1013,
+    requiresLocation: true,
+    defaultTemplate: 'Sea-level pressure: {{pressure}} hPa in {{location}}',
+    ingredients: ['pressure', 'location', 'temperature', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -205,6 +228,9 @@ const triggers = [
     operators: ['gt', 'lt', 'eq', 'gte', 'lte'],
     defaultOperator: 'lt',
     defaultValue: 1000,
+    requiresLocation: true,
+    defaultTemplate: 'Ground-level pressure: {{pressure}} hPa in {{location}}',
+    ingredients: ['pressure', 'location', 'temperature', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -233,6 +259,9 @@ const triggers = [
     operators: ['gt', 'lt', 'gte', 'lte'],
     defaultOperator: 'lt',
     defaultValue: 5000,
+    requiresLocation: true,
+    defaultTemplate: 'Visibility: {{visibility}}m in {{location}}',
+    ingredients: ['visibility', 'location', 'temperature', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -261,6 +290,9 @@ const triggers = [
     operators: ['gt', 'lt', 'eq', 'gte', 'lte'],
     defaultOperator: 'gt',
     defaultValue: 50,
+    requiresLocation: true,
+    defaultTemplate: 'Cloud coverage: {{clouds}}% in {{location}}',
+    ingredients: ['clouds', 'location', 'temperature', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -289,6 +321,9 @@ const triggers = [
     operators: ['gt', 'lt', 'eq', 'gte', 'lte'],
     defaultOperator: 'gt',
     defaultValue: 10,
+    requiresLocation: true,
+    defaultTemplate: 'Wind speed: {{windSpeed}} m/s in {{location}}',
+    ingredients: ['windSpeed', 'windDirection', 'location', 'temperature', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -317,6 +352,9 @@ const triggers = [
     operators: ['eq', 'gte', 'lte'],
     defaultOperator: 'eq',
     defaultValue: 180,
+    requiresLocation: true,
+    defaultTemplate: 'Wind direction: {{windDirection}} degrees in {{location}}',
+    ingredients: ['windDirection', 'windSpeed', 'location', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -345,6 +383,11 @@ const triggers = [
     operators: ['eq', 'neq'],
     defaultOperator: 'eq',
     defaultValue: 'Rain',
+    requiresLocation: true,
+    autoOperator: 'eq',
+    defaultTemplate:
+      '*Weather Alert!*\nCondition: {{condition}} ({{conditionDetail}})\nTemperature: {{temperature}}°C\nLocation: {{location}}',
+    ingredients: ['condition', 'conditionDetail', 'location', 'temperature', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -352,6 +395,7 @@ const triggers = [
           type: 'string',
           enum: ['eq', 'neq'],
           description: 'Comparison operator (equals or not equals)',
+          hidden: true,
         },
         value: {
           type: 'string',
@@ -384,6 +428,10 @@ const triggers = [
     operators: ['eq'],
     defaultOperator: 'eq',
     defaultValue: 'sunrise',
+    requiresLocation: true,
+    autoOperator: 'eq',
+    defaultTemplate: 'Sun position update for {{location}}\nSunrise: {{sunrise}}\nSunset: {{sunset}}',
+    ingredients: ['sunrise', 'sunset', 'location', 'timestamp'],
     configSchema: {
       type: 'object',
       properties: {
@@ -402,6 +450,9 @@ const triggers = [
     description:
       "Retrieves today's current weather report at the time you specify for your chosen location",
     triggerType: 'SCHEDULED',
+    requiresLocation: true,
+    defaultTemplate:
+      "Today's weather for {{location}}\nTemperature: {{temperature}}°C (feels like {{feelsLike}}°C)\nCondition: {{condition}} -- {{conditionDetail}}\nHumidity: {{humidity}}%\nWind: {{windSpeed}} m/s",
     configSchema: {
       type: 'object',
       properties: {
@@ -414,15 +465,29 @@ const triggers = [
         location: {
           type: 'object',
           description: 'Location to fetch weather for',
+          format: 'location',
         },
       },
       required: ['time', 'location'],
     },
-    provides: [
-      'temperature', 'feelsLike', 'tempMin', 'tempMax',
-      'humidity', 'pressure', 'windSpeed', 'windDirection',
-      'visibility', 'clouds', 'condition', 'conditionDetail',
-      'location', 'country', 'sunrise', 'sunset',
+    ingredients: [
+      'temperature',
+      'feelsLike',
+      'tempMin',
+      'tempMax',
+      'humidity',
+      'pressure',
+      'windSpeed',
+      'windDirection',
+      'visibility',
+      'clouds',
+      'condition',
+      'conditionDetail',
+      'location',
+      'country',
+      'sunrise',
+      'sunset',
+      'timestamp',
     ],
   },
   {
@@ -431,6 +496,9 @@ const triggers = [
     description:
       "Retrieves tomorrow's weather forecast at the time you specify, depending on when forecast data is updated",
     triggerType: 'SCHEDULED',
+    requiresLocation: true,
+    defaultTemplate:
+      "Tomorrow's forecast for {{location}}\nTemperature: {{temperature}}°C ({{tempMin}}°C - {{tempMax}}°C)\nCondition: {{condition}} -- {{conditionDetail}}\nHumidity: {{humidity}}%\nWind: {{windSpeed}} m/s",
     configSchema: {
       type: 'object',
       properties: {
@@ -443,15 +511,29 @@ const triggers = [
         location: {
           type: 'object',
           description: 'Location to fetch weather for',
+          format: 'location',
         },
       },
       required: ['time', 'location'],
     },
-    provides: [
-      'temperature', 'feelsLike', 'tempMin', 'tempMax',
-      'humidity', 'pressure', 'windSpeed', 'windDirection',
-      'visibility', 'clouds', 'condition', 'conditionDetail',
-      'location', 'country', 'sunrise', 'sunset',
+    ingredients: [
+      'temperature',
+      'feelsLike',
+      'tempMin',
+      'tempMax',
+      'humidity',
+      'pressure',
+      'windSpeed',
+      'windDirection',
+      'visibility',
+      'clouds',
+      'condition',
+      'conditionDetail',
+      'location',
+      'country',
+      'sunrise',
+      'sunset',
+      'timestamp',
     ],
   },
 ];
@@ -460,9 +542,9 @@ const operatorLabels = {
   gt: 'greater than (>)',
   lt: 'less than (<)',
   eq: 'equals (=)',
-  gte: 'greater than or equal (≥)',
-  lte: 'less than or equal (≤)',
-  neq: 'not equals (≠)',
+  gte: 'greater than or equal (>=)',
+  lte: 'less than or equal (<=)',
+  neq: 'not equals (!=)',
 };
 
 function evaluateTrigger(trigger, config, data) {

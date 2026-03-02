@@ -16,9 +16,9 @@ const { weatherConditionPoller } = require('../../services/weather/weatherCondit
  */
 exports.getCurrentWeather = asyncHandler(async (req, res) => {
   const weatherService = serviceRegistry.getService('weather');
-  
+
   if (!weatherService) {
-    throw new NotFoundError('Weather service not available');
+    throw new NotFoundError('Weather service');
   }
 
   if (!weatherService.isConfigured()) {
@@ -26,21 +26,21 @@ exports.getCurrentWeather = asyncHandler(async (req, res) => {
   }
 
   const location = req.query.location;
-  
+
   try {
     const weatherData = await weatherService.fetchData(location);
-    
+
     res.json({
       success: true,
       data: weatherData,
     });
   } catch (error) {
     logger.error({ error: error.message, location }, 'Failed to fetch weather data');
-    
+
     if (error.message.includes('Location not found')) {
       throw new BadRequestError(error.message);
     }
-    
+
     throw error;
   }
 });
@@ -51,9 +51,9 @@ exports.getCurrentWeather = asyncHandler(async (req, res) => {
  */
 exports.getTriggers = asyncHandler(async (req, res) => {
   const weatherService = serviceRegistry.getService('weather');
-  
+
   if (!weatherService) {
-    throw new NotFoundError('Weather service not available');
+    throw new NotFoundError('Weather service');
   }
 
   res.json({
@@ -69,15 +69,15 @@ exports.getTriggers = asyncHandler(async (req, res) => {
  */
 exports.getTriggerById = asyncHandler(async (req, res) => {
   const weatherService = serviceRegistry.getService('weather');
-  
+
   if (!weatherService) {
-    throw new NotFoundError('Weather service not available');
+    throw new NotFoundError('Weather service');
   }
 
   const trigger = weatherService.getTrigger(req.params.triggerId);
-  
+
   if (!trigger) {
-    throw new NotFoundError(`Trigger '${req.params.triggerId}' not found`);
+    throw new NotFoundError('Trigger', req.params.triggerId);
   }
 
   res.json({
@@ -93,9 +93,9 @@ exports.getTriggerById = asyncHandler(async (req, res) => {
  */
 exports.evaluateTrigger = asyncHandler(async (req, res) => {
   const weatherService = serviceRegistry.getService('weather');
-  
+
   if (!weatherService) {
-    throw new NotFoundError('Weather service not available');
+    throw new NotFoundError('Weather service');
   }
 
   const { triggerId, config, location } = req.body;
@@ -106,12 +106,12 @@ exports.evaluateTrigger = asyncHandler(async (req, res) => {
 
   const trigger = weatherService.getTrigger(triggerId);
   if (!trigger) {
-    throw new NotFoundError(`Trigger '${triggerId}' not found`);
+    throw new NotFoundError('Trigger', triggerId);
   }
 
   // Fetch current weather
   const weatherData = await weatherService.fetchData(location);
-  
+
   // Evaluate the trigger
   const result = weatherService.evaluateTrigger(triggerId, config, weatherData);
 
@@ -135,9 +135,9 @@ exports.evaluateTrigger = asyncHandler(async (req, res) => {
  */
 exports.geocode = asyncHandler(async (req, res) => {
   const weatherService = serviceRegistry.getService('weather');
-  
+
   if (!weatherService) {
-    throw new NotFoundError('Weather service not available');
+    throw new NotFoundError('Weather service');
   }
 
   const { location } = req.query;
@@ -148,7 +148,7 @@ exports.geocode = asyncHandler(async (req, res) => {
 
   try {
     const coords = await weatherService.geocode(location);
-    
+
     res.json({
       success: true,
       data: coords,
@@ -167,9 +167,9 @@ exports.geocode = asyncHandler(async (req, res) => {
  */
 exports.getCacheStats = asyncHandler(async (req, res) => {
   const weatherService = serviceRegistry.getService('weather');
-  
+
   if (!weatherService) {
-    throw new NotFoundError('Weather service not available');
+    throw new NotFoundError('Weather service');
   }
 
   res.json({

@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const logger = require('../../utils/logger');
 const { getServiceConfig } = require('../../config/services.config');
+const { getHeaderWithUnit } = require('../../utils/ingredientUnits');
 
 /**
  * Ensure directory exists, create if not
@@ -39,12 +40,17 @@ function fileHasContent(filePath) {
 /**
  * Write headers to CSV file
  * @param {string} filePath - File path
- * @param {string[]} headers - Column headers
+ * @param {string[]} headers - Column headers (variable names)
  */
 function writeHeaders(filePath, headers) {
-  const headerLine = headers.join(',') + '\n';
+  // Add units to headers where applicable
+  const headersWithUnits = headers.map((header) => getHeaderWithUnit(header));
+  const headerLine = headersWithUnits.join(',') + '\n';
   fs.writeFileSync(filePath, headerLine, { encoding: 'utf8' });
-  logger.debug({ filePath, headers }, 'CSV headers written');
+  logger.debug(
+    { filePath, originalHeaders: headers, formattedHeaders: headersWithUnits },
+    'CSV headers written with units'
+  );
 }
 
 /**

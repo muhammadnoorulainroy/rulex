@@ -18,7 +18,7 @@ exports.getById = asyncHandler(async (req, res) => {
   const service = serviceRegistry.getService(req.params.id);
 
   if (!service) {
-    throw new NotFoundError(`Service '${req.params.id}' not found`);
+    throw new NotFoundError('Service', req.params.id);
   }
 
   res.json({

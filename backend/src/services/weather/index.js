@@ -1,33 +1,38 @@
-// Weather service – OpenWeatherMap API triggers
+// Weather service - OpenWeatherMap API triggers
 
+const BaseService = require('../../core/BaseService');
 const { triggers, evaluateTrigger } = require('./triggers');
 const weatherClient = require('./weatherClient');
 const logger = require('../../utils/logger');
 const { validateConfig, isConfigured } = require('../../config/weather.config');
 
-module.exports = {
-  id: 'weather',
-  name: 'Weather Service',
-  description: 'Weather data and triggers from OpenWeatherMap API',
-  serviceType: 'WEATHER',
-  protocol: 'HTTP',
-  triggers,
-  actions: [],
+class WeatherService extends BaseService {
+  constructor() {
+    super({
+      id: 'weather',
+      name: 'Weather Service',
+      description: 'Weather data and triggers from OpenWeatherMap API',
+      serviceType: 'WEATHER',
+      protocol: 'HTTP',
+    });
+
+    this.triggers = triggers;
+    this.actions = [];
+  }
 
   _resolveLocation(loc) {
     if (!loc) return undefined;
     if (typeof loc === 'string') return loc;
-    // Support both 'lng' and 'lon' for longitude (different APIs use different names)
     const longitude = loc.lng ?? loc.lon;
     if (loc.lat !== undefined && longitude !== undefined) {
       return loc.name || `${loc.lat},${longitude}`;
     }
     return String(loc);
-  },
+  }
 
   async fetchData(location) {
     return await weatherClient.fetchCurrentWeather(this._resolveLocation(location));
-  },
+  }
 
   async fetch(location) {
     const weather = await this.fetchData(location);
@@ -51,7 +56,7 @@ module.exports = {
       sunrise: weather.sun.sunrise,
       sunset: weather.sun.sunset,
     };
-  },
+  }
 
   async getTriggerData(triggerDef, config) {
     const loc = config.location || undefined;
@@ -77,7 +82,7 @@ module.exports = {
       sunrise: weather.sun.sunrise,
       sunset: weather.sun.sunset,
     };
-  },
+  }
 
   getScheduleConfig(trigger, config) {
     const DEFAULT_TIMEZONE = process.env.DEFAULT_TIMEZONE || 'Europe/Paris';
@@ -96,11 +101,11 @@ module.exports = {
         timezone: config.timezone || DEFAULT_TIMEZONE,
       },
     };
-  },
+  }
 
   async geocode(location) {
     return await weatherClient.geocode(location);
-  },
+  }
 
   evaluateTrigger(triggerId, config, weatherData) {
     const trigger = triggers.find((t) => t.id === triggerId);
@@ -108,35 +113,38 @@ module.exports = {
       logger.error({ triggerId }, 'Unknown trigger ID');
       return false;
     }
-    
+
     const result = evaluateTrigger(trigger, config, weatherData.raw);
-    
-    logger.debug({
-      triggerId,
-      config,
-      fieldValue: weatherData.raw[trigger.field],
-      result,
-    }, 'Trigger evaluated');
-    
+
+    logger.debug(
+      {
+        triggerId,
+        config,
+        fieldValue: weatherData.raw[trigger.field],
+        result,
+      },
+      'Trigger evaluated'
+    );
+
     return result;
-  },
+  }
 
   getTrigger(triggerId) {
     return triggers.find((t) => t.id === triggerId);
-  },
+  }
 
   isConfigured() {
     return isConfigured();
-  },
+  }
 
   async initialize() {
     const isValid = validateConfig();
-    
+
     if (!isValid) {
       logger.warn('Weather service initialized with missing configuration');
       return;
     }
-    
+
     logger.info('Weather service initialized');
 
     try {
@@ -145,14 +153,16 @@ module.exports = {
     } catch (error) {
       logger.warn({ error: error.message }, 'Failed to pre-warm weather cache');
     }
-  },
+  }
 
   async shutdown() {
     weatherClient.clearCache();
     logger.info('Weather service shutdown');
-  },
+  }
 
   getCacheStats() {
     return weatherClient.getCacheStats();
-  },
-};
+  }
+}
+
+module.exports = new WeatherService();
