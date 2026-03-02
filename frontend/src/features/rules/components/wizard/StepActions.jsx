@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { useWizardStore, HIDDEN_CONFIG_FIELDS, CHANNEL_ACTION_IDS } from '../../stores/wizardStore';
+import { useWizardStore } from '../../stores/wizardStore';
 import { useActions } from '@/shared/hooks/useServices';
 import ServiceSelector from '../ServiceSelector';
 import DynamicFormFields, { validateConfig } from '../DynamicFormFields';
@@ -10,7 +10,7 @@ import Badge from '@/shared/components/ui/Badge';
 import Loader from '@/shared/components/feedback/Loader';
 
 export default function StepActions() {
-  const { action, setAction, clearAction, updateActionConfig, prevStep, nextStep } =
+  const { action, trigger, setAction, clearAction, updateActionConfig, prevStep, nextStep } =
     useWizardStore();
 
   const { data: allActions, isLoading } = useActions();
@@ -24,16 +24,16 @@ export default function StepActions() {
 
     const errors = {};
 
-    // Validate channel selection for Slack/Discord actions
-    if (CHANNEL_ACTION_IDS[action.registryId]) {
+    // Validate channel selection for actions with channelType metadata
+    if (action.channelType) {
       if (!action.actionConfig?.channelId) {
         errors.channelId = 'Please select a channel';
       }
     }
 
-    // Validate other config fields
+    // Validate other config fields (hidden fields are skipped automatically)
     if (action.configSchema) {
-      const schemaErrors = validateConfig(action.configSchema, action.actionConfig, HIDDEN_CONFIG_FIELDS);
+      const schemaErrors = validateConfig(action.configSchema, action.actionConfig, []);
       Object.assign(errors, schemaErrors);
     }
 
@@ -62,7 +62,7 @@ export default function StepActions() {
         });
       }
     },
-    [updateActionConfig, configErrors],
+    [updateActionConfig, configErrors]
   );
 
   const handleClearAction = useCallback(() => {
@@ -89,7 +89,13 @@ export default function StepActions() {
                 className="shrink-0 rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-400"
                 title="Change action"
               >
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <svg
+                  className="h-4 w-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -99,10 +105,10 @@ export default function StepActions() {
               <div className="mt-3 border-t border-white/[0.06] pt-3">
                 <p className="mb-2 text-xs font-medium text-slate-500">Configuration</p>
 
-                {CHANNEL_ACTION_IDS[action.registryId] && (
+                {action.channelType && (
                   <div className="mb-3">
                     <ChannelSelect
-                      platform={CHANNEL_ACTION_IDS[action.registryId]}
+                      platform={action.channelType}
                       value={action.actionConfig?.channelId || ''}
                       onChange={(channelId) =>
                         handleConfigChange({ ...action.actionConfig, channelId })
@@ -116,8 +122,9 @@ export default function StepActions() {
                   schema={action.configSchema}
                   values={action.actionConfig}
                   onChange={handleConfigChange}
-                  hideFields={[...HIDDEN_CONFIG_FIELDS, 'channelId']}
+                  hideFields={[]}
                   errors={configErrors}
+                  triggerIngredients={trigger?.ingredients || []}
                 />
               </div>
             )}
@@ -135,11 +142,7 @@ export default function StepActions() {
           {isLoading ? (
             <Loader />
           ) : (
-            <ServiceSelector
-              items={allActions || []}
-              onSelect={setAction}
-              type="action"
-            />
+            <ServiceSelector items={allActions || []} onSelect={setAction} type="action" />
           )}
         </div>
       )}
@@ -152,16 +155,36 @@ export default function StepActions() {
 
       <div className="flex items-center justify-between border-t border-white/[0.04] pt-4">
         <Button variant="ghost" onClick={prevStep}>
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+          <svg
+            className="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
+            />
           </svg>
           Back
         </Button>
 
         <Button onClick={handleNext} disabled={!action}>
           Next: Review
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+          <svg
+            className="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"
+            />
           </svg>
         </Button>
       </div>

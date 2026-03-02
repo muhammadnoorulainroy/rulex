@@ -6,6 +6,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '@/shared/api/queryKeys';
 import { servicesApi } from '@/shared/api/services.api';
+import { heatingApi } from '@/shared/api/heating.api';
 
 export function useServices() {
   return useQuery({
@@ -57,6 +58,26 @@ export function useDiscordChannels(enabled = true) {
     queryKey: queryKeys.services.discordChannels,
     queryFn: servicesApi.getDiscordChannels,
     staleTime: 1000 * 60 * 5,
+    enabled,
+  });
+}
+
+/** Fetch EMSE configured rooms */
+export function useHeatingRooms(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.heating.rooms,
+    queryFn: heatingApi.getRooms,
+    staleTime: 1000 * 60 * 5,
+    enabled,
+  });
+}
+
+/** Fetch EMSE connection status */
+export function useEmseStatus(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.heating.emseStatus,
+    queryFn: heatingApi.getEmseStatus,
+    staleTime: 1000 * 30,
     enabled,
   });
 }

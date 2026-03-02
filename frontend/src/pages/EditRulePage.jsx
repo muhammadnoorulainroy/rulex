@@ -3,13 +3,13 @@
  * Loads existing rule and presents a form for editing
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { ROUTES } from '@/shared/lib/constants';
 import { useRule } from '@/features/rules/hooks/useRules';
 import { useUpdateRule } from '@/features/rules/hooks/useRuleMutations';
 import { useWizardStore } from '@/features/rules/stores/wizardStore';
-import { useServices, useTriggers, useActions } from '@/shared/hooks/useServices';
+import { useTriggers, useActions } from '@/shared/hooks/useServices';
 import Stepper from '@/shared/components/ui/Stepper';
 import StepBasics from '@/features/rules/components/wizard/StepBasics';
 import StepTriggers from '@/features/rules/components/wizard/StepTriggers';
@@ -29,7 +29,7 @@ const WIZARD_STEPS = [
 export default function EditRulePage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  
+
   const { data: rule, isLoading, isError, error, refetch } = useRule(id);
   const { data: triggers } = useTriggers();
   const { data: actions } = useActions();
@@ -43,6 +43,7 @@ export default function EditRulePage() {
   const setActionDirect = useWizardStore((s) => s.setAction);
   const updateTriggerConfig = useWizardStore((s) => s.updateTriggerConfig);
   const updateActionConfig = useWizardStore((s) => s.updateActionConfig);
+  const updateEnrichment = useWizardStore((s) => s.updateEnrichment);
 
   // Pre-populate wizard when rule data loads
   useEffect(() => {
@@ -63,12 +64,19 @@ export default function EditRulePage() {
       const triggerDef = triggers.find(
         (t) => t.dbId === ruleTrigger.triggerId || t.id === ruleTrigger.trigger?.triggerName
       );
-      
+
       if (triggerDef) {
         setTriggerDirect(triggerDef);
         // Merge saved config with the trigger's config
         if (ruleTrigger.triggerConfig) {
-          updateTriggerConfig(ruleTrigger.triggerConfig);
+          // Extract enrichment from config if it exists
+          const { enrichment, ...otherConfig } = ruleTrigger.triggerConfig;
+          updateTriggerConfig(otherConfig);
+
+          // Restore enrichment
+          if (enrichment) {
+            updateEnrichment(enrichment);
+          }
         }
       }
     }
@@ -89,7 +97,17 @@ export default function EditRulePage() {
         }
       }
     }
-  }, [rule, triggers, actions, setBasics, setTriggerDirect, setActionDirect, updateTriggerConfig, updateActionConfig]);
+  }, [
+    rule,
+    triggers,
+    actions,
+    setBasics,
+    setTriggerDirect,
+    setActionDirect,
+    updateTriggerConfig,
+    updateActionConfig,
+    updateEnrichment,
+  ]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -121,17 +139,24 @@ export default function EditRulePage() {
         <div className="flex items-center gap-4">
           <Link to={ROUTES.RULES}>
             <Button variant="ghost" size="sm">
-              <svg className="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+              <svg
+                className="h-4 w-4 mr-1"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
+                />
               </svg>
               Back to Rules
             </Button>
           </Link>
         </div>
-        <ErrorMessage
-          message={error?.message || 'Failed to load rule'}
-          onRetry={refetch}
-        />
+        <ErrorMessage message={error?.message || 'Failed to load rule'} onRetry={refetch} />
       </div>
     );
   }
@@ -143,8 +168,18 @@ export default function EditRulePage() {
         <div className="flex items-center gap-4">
           <Link to={ROUTES.RULES}>
             <Button variant="ghost" size="sm">
-              <svg className="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+              <svg
+                className="h-4 w-4 mr-1"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
+                />
               </svg>
               Back to Rules
             </Button>
@@ -165,8 +200,18 @@ export default function EditRulePage() {
           <div className="flex items-center gap-3 mb-2">
             <Link to={ROUTES.RULES}>
               <Button variant="ghost" size="sm">
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+                <svg
+                  className="h-4 w-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
+                  />
                 </svg>
               </Button>
             </Link>
@@ -176,13 +221,15 @@ export default function EditRulePage() {
             Modify the rule settings, triggers, and actions.
           </p>
         </div>
-        
+
         <div className="flex items-center gap-2">
-          <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-            rule.isActive 
-              ? 'bg-emerald-500/10 text-emerald-400' 
-              : 'bg-slate-500/10 text-slate-400'
-          }`}>
+          <span
+            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+              rule.isActive
+                ? 'bg-emerald-500/10 text-emerald-400'
+                : 'bg-slate-500/10 text-slate-400'
+            }`}
+          >
             {rule.isActive ? 'Active' : 'Inactive'}
           </span>
         </div>
@@ -207,4 +254,3 @@ export default function EditRulePage() {
     </div>
   );
 }
-

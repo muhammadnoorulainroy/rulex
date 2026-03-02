@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { useWizardStore, HIDDEN_CONFIG_FIELDS } from '../../stores/wizardStore';
+import { useWizardStore, getSchemaHiddenFields } from '../../stores/wizardStore';
 import Badge from '@/shared/components/ui/Badge';
 import Button from '@/shared/components/ui/Button';
 
@@ -66,7 +66,7 @@ export default function StepReview({ onSubmit, isSubmitting, submitLabel = 'Crea
                 <Badge variant="info">{trigger.serviceName}</Badge>
               </div>
               {Object.keys(trigger.triggerConfig).length > 0 && (
-                <ConfigSummary config={trigger.triggerConfig} />
+                <ConfigSummary config={trigger.triggerConfig} schema={trigger.configSchema} />
               )}
             </div>
           </div>
@@ -93,7 +93,7 @@ export default function StepReview({ onSubmit, isSubmitting, submitLabel = 'Crea
                 <Badge variant="info">{action.serviceName}</Badge>
               </div>
               {Object.keys(action.actionConfig).length > 0 && (
-                <ConfigSummary config={action.actionConfig} />
+                <ConfigSummary config={action.actionConfig} schema={action.configSchema} />
               )}
             </div>
           </div>
@@ -150,8 +150,9 @@ function Row({ label, value }) {
   );
 }
 
-function ConfigSummary({ config }) {
-  const hidden = new Set([...HIDDEN_CONFIG_FIELDS, 'operator']);
+function ConfigSummary({ config, schema }) {
+  const hidden = new Set(getSchemaHiddenFields(schema));
+  hidden.add('enrichment');
 
   const entries = Object.entries(config)
     .filter(([k, v]) => v !== '' && v !== null && v !== undefined && !hidden.has(k))

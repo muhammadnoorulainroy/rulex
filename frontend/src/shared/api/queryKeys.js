@@ -16,4 +16,10 @@ export const queryKeys = {
     slackChannels: ['services', 'slack', 'channels'],
     discordChannels: ['services', 'discord', 'channels'],
   },
+  heating: {
+    rooms: ['heating', 'rooms'],
+    setpointLevels: ['heating', 'setpoint-levels'],
+    emseStatus: ['heating', 'emse-status'],
+    status: (roomId) => ['heating', 'status', roomId],
+  },
 };

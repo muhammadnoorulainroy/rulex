@@ -1,16 +1,11 @@
-// Wizard store – multi-step rule creation state
+// Wizard store - multi-step rule creation state
+// All service-specific behavior is now driven by metadata from the backend,
+// not hardcoded in the frontend.
 
 import { create } from 'zustand';
 
 const AUTO_CONFIG = {
   timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-};
-
-const AUTO_OPERATOR_TRIGGERS = {
-  weather_condition: 'eq',
-  sun_position: 'eq',
-  sensor_temperature: 'gt',
-  sensor_humidity: 'gt',
 };
 
 function prefillFromSchema(schema, overrides = {}) {
@@ -29,45 +24,13 @@ function prefillFromSchema(schema, overrides = {}) {
   return config;
 }
 
-const TRIGGER_MESSAGE_TEMPLATES = {
-  temperature:             '*Alert!*\nTemperature: {{temperature}}°C\nFeels like: {{feelsLike}}°C\nLocation: {{location}}',
-  feels_like:              '*Alert!*\nFeels like: {{feelsLike}}°C (actual {{temperature}}°C)\nLocation: {{location}}',
-  temp_min:                'Min temperature: {{tempMin}}°C in {{location}}',
-  temp_max:                'Max temperature: {{tempMax}}°C in {{location}}',
-  humidity:                'Humidity: {{humidity}}% in {{location}}\nTemperature: {{temperature}}°C',
-  pressure:                'Pressure: {{pressure}} hPa in {{location}}',
-  wind_speed:              'Wind speed: {{windSpeed}} m/s in {{location}}',
-  wind_direction:          'Wind direction: {{windDirection}}° in {{location}}',
-  visibility:              'Visibility: {{visibility}}m in {{location}}',
-  cloud_coverage:          'Cloud coverage: {{clouds}}% in {{location}}',
-  weather_condition:       '*Weather Alert!*\nCondition: {{condition}} ({{conditionDetail}})\nTemperature: {{temperature}}°C\nLocation: {{location}}',
-  sun_position:            'Sun position update for {{location}}\nSunrise: {{sunrise}}\nSunset: {{sunset}}',
-  sea_level_pressure:      'Sea-level pressure: {{pressure}} hPa in {{location}}',
-  ground_level_pressure:   'Ground-level pressure: {{pressure}} hPa in {{location}}',
-
-  todays_weather_report:    "Today's weather for {{location}}\nTemperature: {{temperature}}°C (feels like {{feelsLike}}°C)\nCondition: {{condition}} — {{conditionDetail}}\nHumidity: {{humidity}}%\nWind: {{windSpeed}} m/s",
-  tomorrows_weather_report: "Tomorrow's forecast for {{location}}\nTemperature: {{temperature}}°C ({{tempMin}}°C – {{tempMax}}°C)\nCondition: {{condition}} — {{conditionDetail}}\nHumidity: {{humidity}}%\nWind: {{windSpeed}} m/s",
-
-  interval:    'Scheduled task executed at {{timestamp}}',
-  daily:       'Daily task ran at {{scheduledTime}}',
-  weekly:      'Weekly task ran on {{dayOfWeek}} at {{scheduledTime}}',
-  sunrise:     'Sunrise triggered at {{timestamp}}',
-  sunset:      'Sunset triggered at {{timestamp}}',
-  cron:        'Cron job executed at {{timestamp}}',
-
-  presence_detected:  'Presence detected in {{zone}} at {{timestamp}}',
-  no_presence:        'No presence detected for {{duration}} minutes since {{lastPresenceAt}}',
-  sensor_temperature: 'Room temperature: {{sensorTemperature}}°C in {{zone}}',
-  sensor_humidity:    'Room humidity: {{sensorHumidity}}% in {{zone}}',
-};
-
 const DEFAULT_MESSAGE = 'Rule triggered at {{timestamp}}';
 
 function buildActionOverrides(actionSchema, trigger) {
   const overrides = {};
   if (!trigger || !actionSchema?.properties) return overrides;
 
-  const template = TRIGGER_MESSAGE_TEMPLATES[trigger.registryId] || DEFAULT_MESSAGE;
+  const template = trigger.defaultTemplate || DEFAULT_MESSAGE;
 
   if (actionSchema.properties.message) {
     overrides.message = template;
@@ -82,6 +45,17 @@ function buildActionOverrides(actionSchema, trigger) {
   }
 
   return overrides;
+}
+
+/**
+ * Collect field keys marked as hidden in the configSchema.
+ * Used by validation and hideFields computation.
+ */
+export function getSchemaHiddenFields(schema) {
+  if (!schema?.properties) return [];
+  return Object.entries(schema.properties)
+    .filter(([_, prop]) => prop.hidden)
+    .map(([key]) => key);
 }
 
 const INITIAL_STATE = {
@@ -110,23 +84,32 @@ export const useWizardStore = create((set, get) => ({
     }),
 
   setTrigger: (trigger) => {
-    const autoOp = AUTO_OPERATOR_TRIGGERS[trigger.id];
-    const overrides = autoOp ? { operator: autoOp } : {};
+    const overrides = {};
+    if (trigger.autoOperator) {
+      overrides.operator = trigger.autoOperator;
+    }
     const initialConfig = prefillFromSchema(trigger.configSchema, overrides);
 
-    set({
-      trigger: {
-        triggerId: trigger.dbId || trigger.id,
-        registryId: trigger.id,
-        triggerName: trigger.name,
-        serviceName: trigger.serviceName,
-        serviceId: trigger.serviceId,
-        configSchema: trigger.configSchema,
-        triggerConfig: initialConfig,
-        logicalOperator: 'AND',
-        triggerOrder: 0,
-      },
-    });
+    const triggerState = {
+      triggerId: trigger.dbId || trigger.id,
+      registryId: trigger.id,
+      triggerName: trigger.name,
+      serviceName: trigger.serviceName,
+      serviceId: trigger.serviceId,
+      configSchema: trigger.configSchema,
+      triggerConfig: initialConfig,
+      logicalOperator: 'AND',
+      triggerOrder: 0,
+      ingredients: trigger.ingredients || [],
+      enrichment: null,
+      // Metadata from service definition
+      defaultTemplate: trigger.defaultTemplate || null,
+      autoOperator: trigger.autoOperator || null,
+      requiresLocation: trigger.requiresLocation || false,
+      supportsEnrichment: trigger.supportsEnrichment || false,
+    };
+
+    set({ trigger: triggerState });
   },
 
   clearTrigger: () => set({ trigger: null }),
@@ -137,6 +120,53 @@ export const useWizardStore = create((set, get) => ({
         ? { ...s.trigger, triggerConfig: { ...s.trigger.triggerConfig, ...config } }
         : null,
     })),
+
+  updateEnrichment: (enrichment) =>
+    set((s) => {
+      if (!s.trigger) return {};
+
+      let dynamicIngredients = [...(s.trigger.ingredients || [])];
+
+      if (enrichment?.sensor?.enabled) {
+        dynamicIngredients = [
+          ...dynamicIngredients,
+          'roomTemperature',
+          'roomHumidity',
+          'roomPresence',
+          'roomZone',
+          'roomDeviceId',
+        ];
+      }
+
+      if (enrichment?.weather?.enabled) {
+        dynamicIngredients = [
+          ...dynamicIngredients,
+          'temperature',
+          'humidity',
+          'feelsLike',
+          'tempMin',
+          'tempMax',
+          'pressure',
+          'windSpeed',
+          'windDirection',
+          'visibility',
+          'clouds',
+          'condition',
+          'conditionDetail',
+          'location',
+        ];
+      }
+
+      dynamicIngredients = [...new Set(dynamicIngredients)];
+
+      return {
+        trigger: {
+          ...s.trigger,
+          enrichment,
+          ingredients: dynamicIngredients,
+        },
+      };
+    }),
 
   setAction: (action) => {
     const trigger = get().trigger;
@@ -153,6 +183,8 @@ export const useWizardStore = create((set, get) => ({
         configSchema: action.configSchema,
         actionConfig: initialConfig,
         executionOrder: 0,
+        // Metadata from service definition
+        channelType: action.channelType || null,
       },
     });
   },
@@ -181,21 +213,24 @@ export const useWizardStore = create((set, get) => ({
       return merged;
     };
 
+    const triggerPayload = s.trigger
+      ? {
+          triggerId: s.trigger.triggerId,
+          logicalOperator: s.trigger.logicalOperator,
+          triggerOrder: 0,
+          triggerConfig: {
+            ...mergeAuto(s.trigger.triggerConfig, s.trigger.configSchema),
+            ...(s.trigger.enrichment ? { enrichment: s.trigger.enrichment } : {}),
+          },
+        }
+      : null;
+
     return {
       ruleName: s.ruleName,
       description: s.description || null,
       isActive: s.isActive,
       priority: s.priority,
-      triggers: s.trigger
-        ? [
-            {
-              triggerId: s.trigger.triggerId,
-              logicalOperator: s.trigger.logicalOperator,
-              triggerOrder: 0,
-              triggerConfig: mergeAuto(s.trigger.triggerConfig, s.trigger.configSchema),
-            },
-          ]
-        : [],
+      triggers: triggerPayload ? [triggerPayload] : [],
       actions: s.action
         ? [
             {
@@ -210,20 +245,3 @@ export const useWizardStore = create((set, get) => ({
 
   reset: () => set(INITIAL_STATE),
 }));
-
-export const HIDDEN_CONFIG_FIELDS = [
-  ...Object.keys(AUTO_CONFIG),
-  'chatId',
-  'webhookUrl',
-  'username',
-  'columns',
-];
-
-export const CHANNEL_ACTION_IDS = {
-  send_slack: 'slack',
-  send_discord: 'discord',
-};
-
-export const AUTO_OPERATOR_IDS = Object.keys(AUTO_OPERATOR_TRIGGERS);
-
-export const isWeatherTrigger = (serviceId) => serviceId === 'weather';

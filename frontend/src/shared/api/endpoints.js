@@ -20,4 +20,14 @@ export const ENDPOINTS = {
     slackChannels: '/services/slack/channels',
     discordChannels: '/services/discord/channels',
   },
+  heating: {
+    rooms: '/heating/rooms',
+    addRoom: '/heating/rooms',
+    removeRoom: (storey, room) => `/heating/rooms/${storey}/${room}`,
+    setpointLevels: '/heating/setpoint-levels',
+    emseStatus: '/heating/emse-status',
+    status: (storey, room) => `/heating/status/${storey}/${room}`,
+    history: (storey, room) => `/heating/history/${storey}/${room}`,
+    setpoint: '/heating/setpoint',
+  },
 };

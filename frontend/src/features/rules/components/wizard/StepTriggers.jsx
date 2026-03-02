@@ -1,42 +1,41 @@
 import { useState, useCallback, useMemo } from 'react';
 import toast from 'react-hot-toast';
-import {
-  useWizardStore,
-  HIDDEN_CONFIG_FIELDS,
-  AUTO_OPERATOR_IDS,
-  isWeatherTrigger,
-} from '../../stores/wizardStore';
+import { useWizardStore } from '../../stores/wizardStore';
 import { useTriggers } from '@/shared/hooks/useServices';
 import ServiceSelector from '../ServiceSelector';
 import DynamicFormFields, { validateConfig } from '../DynamicFormFields';
 import LocationPicker from '../LocationPicker';
+import DataEnrichment from '../DataEnrichment';
 import Button from '@/shared/components/ui/Button';
 import Badge from '@/shared/components/ui/Badge';
 import Loader from '@/shared/components/feedback/Loader';
 
 export default function StepTriggers() {
-  const { trigger, setTrigger, clearTrigger, updateTriggerConfig, prevStep, nextStep } =
-    useWizardStore();
+  const {
+    trigger,
+    setTrigger,
+    clearTrigger,
+    updateTriggerConfig,
+    updateEnrichment,
+    prevStep,
+    nextStep,
+  } = useWizardStore();
 
   const { data: allTriggers, isLoading } = useTriggers();
   const [configErrors, setConfigErrors] = useState({});
   const [locationError, setLocationError] = useState('');
+  const [enrichmentErrors, setEnrichmentErrors] = useState({});
 
+  // All hiding is now driven by schema metadata (hidden: true)
   const hideFields = useMemo(() => {
-    const fields = [...HIDDEN_CONFIG_FIELDS];
-    if (trigger && AUTO_OPERATOR_IDS.includes(trigger.registryId)) {
-      fields.push('operator');
-    }
-    if (trigger && (isWeatherTrigger(trigger.serviceId) || trigger.configSchema?.properties?.location)) {
-      fields.push('location');
-    }
-    return fields;
-  }, [trigger]);
+    return [];
+  }, []);
 
-  const isWeather = trigger && isWeatherTrigger(trigger.serviceId);
-
-  const hasLocationField = trigger?.configSchema?.properties?.location != null;
-  const showLocationPicker = isWeather || hasLocationField;
+  // Use metadata flags from the trigger definition
+  const showLocationPicker =
+    trigger?.requiresLocation ||
+    (trigger?.configSchema?.properties?.location?.format === 'location');
+  const showDataEnrichment = trigger?.supportsEnrichment;
 
   const handleNext = useCallback(() => {
     if (!trigger) {
@@ -44,7 +43,6 @@ export default function StepTriggers() {
       return;
     }
 
-    // Location is ALWAYS required for triggers that show the location picker
     if (showLocationPicker && !trigger.triggerConfig?.location?.lat) {
       setLocationError('Please select a location');
       toast.error('Please select a location to continue');
@@ -60,8 +58,22 @@ export default function StepTriggers() {
       }
     }
 
+    const enrichErrors = {};
+    if (trigger.supportsEnrichment && trigger.enrichment?.weather?.enabled) {
+      if (!trigger.enrichment.weather.location?.lat) {
+        enrichErrors.weatherLocation = 'Location is required for weather data';
+      }
+    }
+
+    if (Object.keys(enrichErrors).length > 0) {
+      setEnrichmentErrors(enrichErrors);
+      toast.error('Please complete the data enrichment configuration');
+      return;
+    }
+
     setConfigErrors({});
     setLocationError('');
+    setEnrichmentErrors({});
     nextStep();
   }, [trigger, showLocationPicker, hideFields, nextStep]);
 
@@ -80,7 +92,7 @@ export default function StepTriggers() {
         });
       }
     },
-    [updateTriggerConfig, configErrors],
+    [updateTriggerConfig, configErrors]
   );
 
   const handleLocationChange = useCallback(
@@ -88,14 +100,25 @@ export default function StepTriggers() {
       setLocationError('');
       updateTriggerConfig({ ...trigger.triggerConfig, location: loc });
     },
-    [trigger, updateTriggerConfig],
+    [trigger, updateTriggerConfig]
   );
 
   const handleClearTrigger = useCallback(() => {
     clearTrigger();
     setConfigErrors({});
     setLocationError('');
+    setEnrichmentErrors({});
   }, [clearTrigger]);
+
+  const handleEnrichmentChange = useCallback(
+    (enrichment) => {
+      updateEnrichment(enrichment);
+      if (Object.keys(enrichmentErrors).length > 0) {
+        setEnrichmentErrors({});
+      }
+    },
+    [updateEnrichment, enrichmentErrors]
+  );
 
   return (
     <div className="space-y-6">
@@ -116,7 +139,13 @@ export default function StepTriggers() {
                 className="shrink-0 rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-500/10 hover:text-red-400"
                 title="Change trigger"
               >
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <svg
+                  className="h-4 w-4"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
                   <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
@@ -145,6 +174,14 @@ export default function StepTriggers() {
               </div>
             )}
           </div>
+
+          {showDataEnrichment && (
+            <DataEnrichment
+              value={trigger.enrichment || {}}
+              onChange={handleEnrichmentChange}
+              errors={enrichmentErrors}
+            />
+          )}
         </div>
       )}
 
@@ -158,11 +195,7 @@ export default function StepTriggers() {
           {isLoading ? (
             <Loader />
           ) : (
-            <ServiceSelector
-              items={allTriggers || []}
-              onSelect={setTrigger}
-              type="trigger"
-            />
+            <ServiceSelector items={allTriggers || []} onSelect={setTrigger} type="trigger" />
           )}
         </div>
       )}
@@ -175,16 +208,36 @@ export default function StepTriggers() {
 
       <div className="flex items-center justify-between border-t border-white/[0.04] pt-4">
         <Button variant="ghost" onClick={prevStep}>
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
+          <svg
+            className="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18"
+            />
           </svg>
           Back
         </Button>
 
         <Button onClick={handleNext} disabled={!trigger}>
           Next: Action
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+          <svg
+            className="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"
+            />
           </svg>
         </Button>
       </div>
