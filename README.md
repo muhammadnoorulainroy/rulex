@@ -47,11 +47,19 @@ RuleX is a platform for IoT rule automation. Create rules that connect triggers 
 
 - **Frontend**: React SPA with rule management UI
 - **Backend**: Express.js API server with rule engine
+- **Embedded**: ESP32 MicroPython firmware for sensors (PIR presence, SCD4x temperature/humidity)
 - **PostgreSQL**: Persistent storage for rules, services, and execution logs
 - **Redis**: Job queue for scheduled rule execution (BullMQ)
 - **MQTT Broker**: Communication with IoT devices
 - **EMSE MQTT**: Integration with building heating system
 - **WebSocket**: Real-time updates to frontend
+
+### Rule Engine Internals
+
+- **ruleEngine.js** — Loads active rules from the database and schedules time-based triggers via BullMQ.
+- **ruleExecutor.js** — Executes a rule: gathers ingredients (template variables), resolves data enrichment, expands templates, and dispatches actions.
+- **sensorEventEvaluator.js** — Evaluates sensor-triggered rules in real time with edge detection (fires only on state transitions, not on every data point).
+- **serviceRegistry.js** — Central registry where all services register themselves; used by the engine to discover triggers and actions at runtime.
 
 ### Database Schema
 
@@ -69,9 +77,8 @@ rulex/
 │   ├── src/
 │   │   ├── api/                # REST API layer
 │   │   │   ├── controllers/    # Request handlers
-│   │   │   ├── middlewares/    # Express middlewares
-│   │   │   ├── routes/         # Route definitions
-│   │   │   └── validators/     # Request validation schemas
+│   │   │   ├── middlewares/    # Express middlewares (error handler, validation)
+│   │   │   └── routes/         # Route definitions
 │   │   ├── config/             # Configuration modules
 │   │   ├── core/               # Rule engine core
 │   │   │   ├── BaseService.js  # Abstract service class
@@ -97,16 +104,19 @@ rulex/
 │   ├── src/
 │   │   ├── app/                # App configuration
 │   │   ├── features/           # Feature modules
-│   │   │   └── rules/          # Rule management
-│   │   │       ├── components/ # Rule UI components
-│   │   │       │   └── wizard/ # Multi-step rule creation
-│   │   │       ├── hooks/      # React hooks
-│   │   │       └── stores/     # Zustand stores
+│   │   │   ├── rules/          # Rule management
+│   │   │   │   ├── components/ # Rule UI components
+│   │   │   │   │   └── wizard/ # Multi-step rule creation
+│   │   │   │   ├── hooks/      # React hooks
+│   │   │   │   └── stores/     # Zustand stores
+│   │   │   └── weather/        # Weather display
 │   │   ├── pages/              # Page components
 │   │   └── shared/             # Shared utilities
 │   │       ├── api/            # API client
 │   │       ├── components/     # UI components
 │   │       ├── hooks/          # Shared hooks
+│   │       ├── schemas/        # Zod validation schemas
+│   │       ├── stores/         # Global UI stores
 │   │       └── lib/            # Utilities
 │   └── dist/                   # Production build
 ├── embedded/                   # ESP32 MicroPython code
@@ -315,9 +325,12 @@ RuleX includes the following services:
 Fetches weather data from OpenWeatherMap API.
 
 **Triggers:**
-- Temperature condition (gt, lt, gte, lte, eq)
-- Humidity condition
-- Weather report at scheduled time
+- Temperature, feels-like, min/max temperature conditions
+- Humidity, pressure (sea-level, ground-level) conditions
+- Wind speed, wind direction, visibility, cloud coverage conditions
+- Weather condition match (e.g., Rain, Snow)
+- Sun position (altitude-based)
+- Today's / tomorrow's weather report (scheduled)
 
 **Configuration:** Requires `OPENWEATHER_API_KEY`
 
@@ -334,7 +347,7 @@ Schedule rules to run at specific times.
 
 ### Sensor Service
 
-Receives data from ESP32 sensors via HTTP/MQTT.
+Receives data from ESP32 sensors via HTTP (`POST /api/sensors/data`).
 
 **Triggers:**
 - Presence detected
@@ -347,7 +360,7 @@ Receives data from ESP32 sensors via HTTP/MQTT.
 Controls EMSE building heating via MQTT.
 
 **Actions:**
-- Set heating mode (Comfort, Standby, Economy, Building Protection, Off)
+- Set heating setpoint level (Comfort, Standby, Economy, Building Protection, Off)
 - Turn heater on
 - Turn heater off
 
@@ -367,6 +380,18 @@ Writes trigger data to CSV files.
 
 **Actions:**
 - Write to CSV (with column selection)
+
+### Embedded (ESP32)
+
+MicroPython firmware for the ESP32 microcontroller. Reads PIR (presence) and SCD4x (temperature, humidity, CO2) sensors and sends combined data to the backend via HTTP every N seconds (configurable).
+
+See `embedded/README.md` for wiring, flashing, and configuration details.
+
+---
+
+## Data Enrichment
+
+Rules can enrich their action templates with live data from other services. For example, a time-based rule can include current sensor readings (`{{roomTemperature}}`, `{{roomHumidity}}`, `{{roomPresence}}`) or weather data in its notification message. Enrichment is configured per-trigger in the rule creation wizard.
 
 ---
 

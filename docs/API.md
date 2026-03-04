@@ -187,7 +187,7 @@ Request Body:
       "triggerConfig": {
         "operator": "gt",
         "value": 30,
-        "location": { "lat": 45.4397, "lng": 4.3872, "name": "Saint-Etienne" }
+        "location": { "lat": 45.4397, "lon": 4.3872, "name": "Saint-Etienne" }
       },
       "logicalOperator": "AND",
       "triggerOrder": 0
@@ -295,7 +295,7 @@ Response:
 POST /api/rules/:id/test
 ```
 
-Gathers trigger data without executing actions.
+Gathers trigger data without executing actions. No request body is required; the rule's stored trigger configuration is used.
 
 Response:
 ```json
@@ -440,7 +440,7 @@ Response:
       "description": "Weather data and triggers from OpenWeatherMap API",
       "serviceType": "WEATHER",
       "protocol": "HTTP",
-      "triggerCount": 5,
+      "triggerCount": 16,
       "actionCount": 0
     },
     {
@@ -602,7 +602,7 @@ GET /api/weather/current
 Query Parameters:
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| location | string | Config default | City name or "lat,lng" |
+| location | string | Config default | City name or "lat,lon" |
 
 Response:
 ```json
@@ -664,7 +664,7 @@ Response:
       }
     }
   ],
-  "count": 5
+  "count": 16
 }
 ```
 
@@ -718,12 +718,14 @@ Response:
   "success": true,
   "data": {
     "lat": 45.4397,
-    "lng": 4.3872,
+    "lon": 4.3872,
     "name": "Saint-Etienne",
     "country": "FR"
   }
 }
 ```
+
+> **Note:** The weather service accepts both `lon` and `lng` for longitude in trigger configs.
 
 ### Get Cache Stats
 
@@ -884,6 +886,8 @@ Response:
 POST /api/sensors/data
 ```
 
+Preferred endpoint for ESP32 devices. Accepts temperature, humidity, and presence in a single request. Also supports the legacy `sensor_type`/`value` format for backward compatibility.
+
 Request Body:
 ```json
 {
@@ -894,6 +898,8 @@ Request Body:
   "present": true
 }
 ```
+
+> **Note:** The field `presenence` (common ESP32 firmware typo) is also accepted and treated as `present`.
 
 Response:
 ```json
@@ -1178,13 +1184,13 @@ GET /api/scheduler/sun-times
 Query Parameters:
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| location | string | Yes | City name or "lat,lng" coordinates |
+| location | string | Yes | City name or "lat,lon" coordinates |
 
 Response:
 ```json
 {
   "location": "Saint-Etienne",
-  "coords": { "lat": 45.4397, "lng": 4.3872 },
+  "coords": { "lat": 45.4397, "lon": 4.3872 },
   "availableLocations": ["Saint-Etienne", "Paris", "Lyon"],
   "times": {
     "sunrise": "2026-03-04T07:15:00Z",
@@ -1453,7 +1459,7 @@ class MyService extends BaseService {
       id: 'myservice',           // Unique lowercase identifier (required)
       name: 'My Service',        // Display name (required)
       description: 'Service description',  // (required)
-      serviceType: 'CUSTOM',     // Enum: WEATHER, SENSOR, NOTIFICATION, HEATING, STORAGE, TIME
+      serviceType: 'SENSOR',     // Enum: WEATHER, SENSOR, NOTIFICATION, HEATING, STORAGE, TIME
       protocol: 'HTTP',          // Enum: HTTP, MQTT, INTERNAL
     });
 
@@ -1529,10 +1535,10 @@ class MyService extends BaseService {
 
   // Check if a condition trigger should fire
   checkTrigger(trigger, config) {
-    // For CONDITION triggers, evaluate and return result
-    const conditionMet = /* your logic */;
+    const currentValue = this.getCurrentValue();
+    const conditionMet = currentValue > config.threshold;
     if (conditionMet) {
-      return { fired: true, data: { /* trigger data */ } };
+      return { fired: true, data: { value: currentValue, timestamp: new Date().toISOString() } };
     }
     return { fired: false };
   }
@@ -1663,9 +1669,40 @@ Alternatively, import the utility from the notification service:
 const { processTemplate } = require('../notification/webhookClient');
 ```
 
+### Data Enrichment
+
+Triggers can be configured to enrich action templates with data from other services. Enrichment is set per-trigger in the `triggerConfig.enrichment` object:
+
+```json
+{
+  "triggerConfig": {
+    "time": "08:00",
+    "enrichment": {
+      "weather": {
+        "enabled": true,
+        "location": { "lat": 45.4397, "lon": 4.3872, "name": "Saint-Etienne" }
+      },
+      "sensor": {
+        "enabled": true,
+        "zone": "Room 132"
+      }
+    }
+  }
+}
+```
+
+When enrichment is enabled, the rule executor injects additional ingredients into the template context:
+
+| Source | Variables |
+|--------|-----------|
+| Sensor | `roomTemperature`, `roomHumidity`, `roomPresence`, `roomDeviceId`, `roomZone` |
+| Weather | `temperature`, `humidity`, `weatherCondition`, `windSpeed`, `location`, etc. |
+
+Sensor variables (`room*`) are also injected automatically for every rule execution regardless of enrichment config, using the latest available sensor readings.
+
 ### Adding New Service Types
 
-If your service requires a new `serviceType`, update the Prisma schema:
+The existing `ServiceType` enum values are: `WEATHER`, `HEATING`, `STORAGE`, `TIME`, `SENSOR`, `NOTIFICATION`. If none of these fit your service, add a new value to the Prisma schema:
 
 ```prisma
 // prisma/schema.prisma
@@ -1676,14 +1713,14 @@ enum ServiceType {
   TIME
   SENSOR
   NOTIFICATION
-  CUSTOM        // Add your type
+  MY_TYPE       // Add your type here
 }
 ```
 
 Then run migrations:
 
 ```bash
-npx prisma migrate dev --name add_custom_service_type
+npx prisma migrate dev --name add_my_service_type
 ```
 
 ### Service Interface Reference
