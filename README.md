@@ -1,55 +1,196 @@
-# Rulex - IoT Rule Automation Platform
+# RuleX - IoT Rule Automation Platform
 
-An IFTTT-like platform for IoT rule automation. Create rules that connect triggers to actions across multiple services.
+RuleX is a platform for IoT rule automation. Create rules that connect triggers to actions across multiple services including weather, sensors, heating, notifications, and time-based scheduling.
+
+## Table of Contents
+
+- [Features](#features)
+- [Architecture](#architecture)
+- [Project Structure](#project-structure)
+- [Tech Stack](#tech-stack)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Infrastructure Setup](#infrastructure-setup)
+  - [Backend Setup](#backend-setup)
+  - [Frontend Setup](#frontend-setup)
+- [Configuration](#configuration)
+- [Services](#services)
+- [Adding New Services](#adding-new-services)
+- [API Documentation](#api-documentation)
+- [MQTT Topics](#mqtt-topics)
+- [Development](#development)
+- [Testing](#testing)
+
+---
+
+## Features
+
+- Rule-based automation with trigger-action patterns
+- Multiple service integrations (Weather, Sensors, Heating, Notifications, Time)
+- Visual rule creation wizard with step-by-step configuration
+- Real-time execution history via WebSocket
+- Scheduled triggers (cron, interval, daily, weekly, sunrise/sunset)
+- Condition-based triggers with comparison operators
+- Event-driven sensor triggers (presence, temperature, humidity)
+- Multi-channel notifications (Email, Slack, Discord, Telegram)
+- EMSE building heating control via MQTT
+- CSV data logging for trigger data
+- Execution statistics and monitoring
+
+---
+
+## Architecture
+
+![Architecture Diagram](docs/diagrams/Architecture_diagram.png)
+
+### Components
+
+- **Frontend**: React SPA with rule management UI
+- **Backend**: Express.js API server with rule engine
+- **PostgreSQL**: Persistent storage for rules, services, and execution logs
+- **Redis**: Job queue for scheduled rule execution (BullMQ)
+- **MQTT Broker**: Communication with IoT devices
+- **EMSE MQTT**: Integration with building heating system
+- **WebSocket**: Real-time updates to frontend
+
+### Database Schema
+
+![Entity Relationship Diagram](docs/diagrams/ERD.png)
+
+---
 
 ## Project Structure
 
 ```
 rulex/
-├── backend/          # Express.js API server
-├── frontend/         # React application (coming soon)
-├── docs/             # Documentation & architecture
+├── backend/                    # Express.js API server
+│   ├── prisma/                 # Database schema and migrations
+│   │   └── schema.prisma       # Prisma data model
+│   ├── src/
+│   │   ├── api/                # REST API layer
+│   │   │   ├── controllers/    # Request handlers
+│   │   │   ├── middlewares/    # Express middlewares
+│   │   │   ├── routes/         # Route definitions
+│   │   │   └── validators/     # Request validation schemas
+│   │   ├── config/             # Configuration modules
+│   │   ├── core/               # Rule engine core
+│   │   │   ├── BaseService.js  # Abstract service class
+│   │   │   ├── ruleEngine.js   # Rule loading and scheduling
+│   │   │   ├── ruleExecutor.js # Rule execution logic
+│   │   │   ├── serviceRegistry.js # Service discovery
+│   │   │   └── interfaces/     # Service contracts
+│   │   ├── mqtt/               # MQTT client modules
+│   │   ├── queues/             # BullMQ job queues
+│   │   ├── repositories/       # Database access layer
+│   │   ├── services/           # Service implementations
+│   │   │   ├── heating/        # EMSE heating control
+│   │   │   ├── notification/   # Email, Slack, Discord, Telegram
+│   │   │   ├── sensor/         # ESP32 sensor data
+│   │   │   ├── storage/        # CSV file storage
+│   │   │   ├── time/           # Time-based triggers
+│   │   │   └── weather/        # OpenWeatherMap integration
+│   │   ├── utils/              # Utility functions
+│   │   ├── websocket/          # Socket.IO server
+│   │   └── workers/            # Background job workers
+│   └── tests/                  # Test suites
+├── frontend/                   # React application
+│   ├── src/
+│   │   ├── app/                # App configuration
+│   │   ├── features/           # Feature modules
+│   │   │   └── rules/          # Rule management
+│   │   │       ├── components/ # Rule UI components
+│   │   │       │   └── wizard/ # Multi-step rule creation
+│   │   │       ├── hooks/      # React hooks
+│   │   │       └── stores/     # Zustand stores
+│   │   ├── pages/              # Page components
+│   │   └── shared/             # Shared utilities
+│   │       ├── api/            # API client
+│   │       ├── components/     # UI components
+│   │       ├── hooks/          # Shared hooks
+│   │       └── lib/            # Utilities
+│   └── dist/                   # Production build
+├── embedded/                   # ESP32 MicroPython code
+├── mqtt/                       # MQTT broker configuration
+│   └── config/
+│       └── mosquitto.conf
+├── docs/                       # Documentation
+│   ├── API.md                  # API documentation
+│   └── diagrams/               # Architecture diagrams
+└── docker-compose.yml          # Infrastructure services
 ```
 
-## Services
-
-- **Weather Service** - Fetches weather data, triggers on condition changes
-- **Heating Service** - Controls heating via MQTT based on presence detection
-- **Storage Service** - Logs data to CSV files
+---
 
 ## Tech Stack
 
-- **Backend:** Node.js, Express.js, PostgreSQL, Prisma
-- **Frontend:** React (planned)
-- **IoT:** MQTT for device communication
-- **External APIs:** Weather API
+### Backend
+
+| Technology | Purpose |
+|------------|---------|
+| Node.js | Runtime environment |
+| Express.js | Web framework |
+| Prisma | Database ORM |
+| PostgreSQL | Relational database |
+| Redis + BullMQ | Job queue for scheduling |
+| Socket.IO | WebSocket communication |
+| MQTT.js | MQTT client |
+| Axios | HTTP client |
+| Joi | Request validation |
+| Pino | Structured logging |
+| Nodemailer | Email delivery |
+| SunCalc | Sunrise/sunset calculations |
+
+### Frontend
+
+| Technology | Purpose |
+|------------|---------|
+| React 19 | UI framework |
+| Vite | Build tool |
+| TailwindCSS | Styling |
+| React Query | Data fetching and caching |
+| React Router | Client-side routing |
+| React Hook Form | Form management |
+| Zod | Schema validation |
+| Zustand | State management |
+| Leaflet | Map components |
+| Socket.IO Client | Real-time updates |
+
+### Infrastructure
+
+| Service | Purpose | Port |
+|---------|---------|------|
+| PostgreSQL | Database | 5432 |
+| Redis | Job queue | 6379 |
+| Mosquitto MQTT | IoT communication | 1883, 9001 |
+
+---
 
 ## Getting Started
 
 ### Prerequisites
 
-- **Node.js** v18+ 
-- **Docker & Docker Compose** (recommended for development)
-- **npm** or **yarn**
+- Node.js v18 or higher
+- Docker and Docker Compose (recommended)
+- npm or yarn
 
-### Quick Start with Docker (Recommended)
+### Infrastructure Setup
 
-The easiest way to get started is using Docker Compose, which sets up PostgreSQL, Redis, and MQTT broker automatically.
+Start all infrastructure services with Docker Compose:
 
 ```bash
-# Start all infrastructure services
 docker compose up -d
-
-# Verify all containers are running
-docker ps
 ```
 
 This starts:
-| Service | Port | Description |
-|---------|------|-------------|
-| PostgreSQL | 5432 | Database |
-| Redis | 6379 | Job queue for scheduled rules |
-| Mosquitto MQTT | 1883, 9001 | IoT device communication |
+- PostgreSQL (port 5432)
+- Redis (port 6379)
+- Mosquitto MQTT broker (ports 1883, 9001)
+
+Verify containers are running:
+
+```bash
+docker ps
+```
 
 ### Backend Setup
 
@@ -63,131 +204,330 @@ npm install
 cp .env.example .env
 ```
 
-Edit `.env` with your configuration:
-```env
-# Database (matches docker-compose)
-DATABASE_URL="postgresql://rulex:rulex_dev@localhost:5432/rulex?schema=public"
+Configure `.env`:
 
-# MQTT Broker
-MQTT_BROKER_URL=mqtt://localhost:1883
-MQTT_USERNAME=
-MQTT_PASSWORD=
+```env
+# Database
+DATABASE_URL="postgresql://rulex:rulex_dev@localhost:5432/rulex?schema=public"
 
 # Redis
 REDIS_URL=redis://localhost:6379
+
+# MQTT
+MQTT_BROKER_URL=mqtt://localhost:1883
+
+# Weather API (required)
+OPENWEATHER_API_KEY=your_api_key_here
+
+# Optional: Notification Services
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your_email@gmail.com
+SMTP_PASS=your_app_password
+
+SLACK_BOT_TOKEN=xoxb-your-token
+DISCORD_BOT_TOKEN=your-discord-token
+TELEGRAM_BOT_TOKEN=your-telegram-token
+TELEGRAM_CHAT_ID=your-chat-id
 ```
 
 Run database migrations:
+
 ```bash
 npx prisma migrate deploy
+npx prisma generate
 ```
 
 Start the development server:
+
 ```bash
 npm run dev
 ```
 
-You should see:
+The API will be available at `http://localhost:3000`.
+
+### Frontend Setup
+
+```bash
+cd frontend
+
+# Install dependencies
+npm install
+
+# Start development server
+npm run dev
 ```
-INFO: Database connection established
-INFO: Successfully connected to MQTT broker
-INFO: Server running on port 3000
-INFO: MQTT: connected
-```
 
-### MQTT Broker Setup
+The frontend will be available at `http://localhost:5173`.
 
-The MQTT broker (Eclipse Mosquitto) is configured for IoT device communication.
+---
 
-**Broker Details:**
-- **Host:** localhost
-- **MQTT Port:** 1883 (standard MQTT protocol)
-- **WebSocket Port:** 9001 (for browser-based clients)
-- **Authentication:** Anonymous access enabled (development only)
+## Configuration
 
-**Topic Structure:**
+### Environment Variables
+
+#### Required
+
+| Variable | Description |
+|----------|-------------|
+| DATABASE_URL | PostgreSQL connection string |
+| REDIS_URL | Redis connection string |
+| OPENWEATHER_API_KEY | OpenWeatherMap API key |
+
+#### Optional - MQTT
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| MQTT_BROKER_URL | Local MQTT broker URL | mqtt://localhost:1883 |
+| EMSE_MQTT_URL | EMSE building MQTT URL | - |
+| EMSE_MQTT_USERNAME | EMSE MQTT username | - |
+| EMSE_MQTT_PASSWORD | EMSE MQTT password | - |
+
+#### Optional - Weather
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| WEATHER_DEFAULT_LOCATION | Default location | Saint-Etienne,FR |
+| WEATHER_CACHE_TTL | Cache TTL in seconds | 300 |
+| WEATHER_POLLING_INTERVAL_MINUTES | Condition polling interval | 15 |
+
+#### Optional - Notifications
+
+| Variable | Description |
+|----------|-------------|
+| SMTP_HOST | SMTP server host |
+| SMTP_PORT | SMTP server port |
+| SMTP_USER | SMTP username |
+| SMTP_PASS | SMTP password |
+| SLACK_BOT_TOKEN | Slack Bot OAuth token |
+| DISCORD_BOT_TOKEN | Discord Bot token |
+| TELEGRAM_BOT_TOKEN | Telegram Bot token |
+| TELEGRAM_CHAT_ID | Default Telegram chat ID |
+
+---
+
+## Services
+
+RuleX includes the following services:
+
+### Weather Service
+
+Fetches weather data from OpenWeatherMap API.
+
+**Triggers:**
+- Temperature condition (gt, lt, gte, lte, eq)
+- Humidity condition
+- Weather report at scheduled time
+
+**Configuration:** Requires `OPENWEATHER_API_KEY`
+
+### Time Service
+
+Schedule rules to run at specific times.
+
+**Triggers:**
+- Every X minutes (interval)
+- Daily at specific time
+- Weekly on specific days
+- At sunrise/sunset
+- Cron expression
+
+### Sensor Service
+
+Receives data from ESP32 sensors via HTTP/MQTT.
+
+**Triggers:**
+- Presence detected
+- No presence for duration
+- Room temperature condition
+- Room humidity condition
+
+### Heating Service
+
+Controls EMSE building heating via MQTT.
+
+**Actions:**
+- Set heating mode (Comfort, Standby, Economy, Building Protection, Off)
+- Turn heater on
+- Turn heater off
+
+### Notification Service
+
+Sends notifications through multiple channels.
+
+**Actions:**
+- Send email
+- Send Telegram message
+- Send Discord message
+- Send Slack message
+
+### Storage Service
+
+Writes trigger data to CSV files.
+
+**Actions:**
+- Write to CSV (with column selection)
+
+---
+
+## Adding New Services
+
+RuleX supports a plugin-based architecture for adding new services. For detailed instructions on creating custom services, see the [Extending Services](docs/API.md#extending-services) section in the API documentation.
+
+---
+
+## API Documentation
+
+See [docs/API.md](docs/API.md) for complete API documentation.
+
+### Quick Reference
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| /api/rules | GET | List all rules |
+| /api/rules | POST | Create a rule |
+| /api/rules/:id | GET | Get rule details |
+| /api/rules/:id | PUT | Update a rule |
+| /api/rules/:id | DELETE | Delete a rule |
+| /api/rules/:id/toggle | PATCH | Toggle rule status |
+| /api/rules/:id/execute | POST | Execute rule manually |
+| /api/rules/executions | GET | Get execution history |
+| /api/services | GET | List all services |
+| /api/services/triggers | GET | Get all triggers |
+| /api/services/actions | GET | Get all actions |
+| /api/weather/current | GET | Get current weather |
+| /api/weather/polling/status | GET | Get weather polling status |
+| /api/sensors/data | POST | Send sensor data |
+| /api/heating/rooms | GET | List configured rooms |
+| /api/heating/setpoint | POST | Set heating mode |
+| /api/scheduler/status | GET | Get scheduler status |
+| /admin/status | GET | Get system status |
+| /health | GET | Health check |
+
+---
+
+## MQTT Topics
+
+### Local Broker (IoT Devices)
+
 ```
 rulex/heating/{zone}/command   - Commands to heaters
 rulex/heating/{zone}/status    - Status from heaters
-rulex/sensors/{deviceId}/presence - Presence detection from ESP32
+rulex/sensors/{deviceId}/presence - Presence detection
 rulex/sensors/{deviceId}/status   - Sensor status updates
 rulex/system/status            - System-wide status
 rulex/system/heartbeat         - Heartbeat messages
 ```
 
-**Testing MQTT Connection:**
+### Testing MQTT
 
-1. Using mosquitto_sub (subscribe to all topics):
-   ```bash
-   docker exec rulex-mqtt mosquitto_sub -h localhost -t "rulex/#" -v
-   ```
-
-2. Using mosquitto_pub (publish a test message):
-   ```bash
-   docker exec rulex-mqtt mosquitto_pub -h localhost -t "rulex/heating/living_room/command" -m '{"action":"turn_on"}'
-   ```
-
-3. Test via API (presence detection):
-   ```bash
-   curl -X POST http://localhost:3000/api/sensors/presence \
-     -H "Content-Type: application/json" \
-     -d '{"device_id": "esp32_test", "zone": "living_room", "detected": true}'
-   ```
-
-**Configuration File:** `mqtt/config/mosquitto.conf`
-
-### Manual Database Setup (Alternative)
-
-If you prefer to run PostgreSQL locally without Docker:
-
-1. **Install PostgreSQL** (if not already installed)
-   - Windows: Download from https://www.postgresql.org/download/windows/
-   - Mac: `brew install postgresql`
-   - Linux: `sudo apt install postgresql`
-
-2. **Start PostgreSQL service**
-   ```bash
-   # Mac
-   brew services start postgresql
-   # Linux
-   sudo systemctl start postgresql
-   ```
-
-3. **Create the database**
-   ```bash
-   psql -U postgres
-   CREATE DATABASE rulex;
-   ```
-
-4. **Update `.env`** with your local PostgreSQL credentials:
-   ```env
-   DATABASE_URL="postgresql://postgres:postgres@localhost:5432/rulex?schema=public"
-   ```
-
-### Useful Commands
+Subscribe to all topics:
 
 ```bash
-# View database in Prisma Studio (GUI)
-npx prisma studio
-
-# Reset database (drop all data and re-migrate)
-npx prisma migrate reset
-
-# Generate Prisma client after schema changes
-npx prisma generate
-
-# View Docker container logs
-docker compose logs -f mqtt
-docker compose logs -f postgres
-
-# Stop all Docker services
-docker compose down
+docker exec rulex-mqtt mosquitto_sub -h localhost -t "rulex/#" -v
 ```
 
-### Documentation
+Publish a test message:
 
-- [IoT DevKit Setup](docs/iot-devkit/README.md)
+```bash
+docker exec rulex-mqtt mosquitto_pub -h localhost \
+  -t "rulex/sensors/esp32_001/presence" \
+  -m '{"zone":"living_room","detected":true}'
+```
+
+---
+
+## Development
+
+### Available Scripts
+
+#### Backend
+
+```bash
+npm run dev        # Start with hot reload
+npm run start      # Start production server
+npm run lint       # Run ESLint
+npm run lint:fix   # Fix ESLint issues
+npm run format     # Format with Prettier
+npm run test       # Run tests
+npm run db:studio  # Open Prisma Studio
+npm run db:migrate # Run migrations
+npm run db:seed    # Seed database
+```
+
+#### Frontend
+
+```bash
+npm run dev      # Start dev server
+npm run build    # Build for production
+npm run preview  # Preview production build
+npm run lint     # Run ESLint
+npm run format   # Format with Prettier
+```
+
+### Database Management
+
+View database in browser:
+
+```bash
+cd backend
+npx prisma studio
+```
+
+Reset database:
+
+```bash
+npx prisma migrate reset
+```
+
+### Logging
+
+Backend uses Pino for structured logging. Set log level with `LOG_LEVEL` env var:
+
+```bash
+LOG_LEVEL=debug npm run dev
+```
+
+---
+
+## Testing
+
+### Backend Tests
+
+```bash
+cd backend
+
+# Run all tests
+npm test
+
+# Run with coverage
+npm run test:coverage
+
+# Run in watch mode
+npm run test:watch
+```
+
+### Test Structure
+
+```
+backend/tests/
+├── unit/                    # Unit tests
+│   ├── BaseService.test.js
+│   ├── ruleExecutor.test.js
+│   └── ...
+├── integration/             # Integration tests
+│   └── services.api.test.js
+└── setup.js                 # Test configuration
+```
+
+---
+
+## License
+
+ISC
+
+---
 
 ## Team
 
-Group project for Integrative Development course.
+Group project for Integrative Development course at Ecole des Mines de Saint-Etienne.
