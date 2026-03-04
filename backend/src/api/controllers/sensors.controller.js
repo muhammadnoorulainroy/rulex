@@ -335,13 +335,17 @@ exports.handleSensorData = asyncHandler(async (req, res) => {
     // Combined sensor data format (preferred)
     temperature,
     humidity,
-    present,
+    present: rawPresent,
+    presenence,
     // Legacy format support
     sensor_type,
     value,
     unit = '',
     metadata = {},
   } = req.body;
+
+  // Accept both "present" and "presenence"
+  const present = rawPresent !== undefined ? rawPresent : presenence;
 
   // Validate required fields
   if (!device_id) {

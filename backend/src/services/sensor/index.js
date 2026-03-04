@@ -29,7 +29,22 @@ let initialized = false;
 
 // --- Helper Functions ---
 
+/**
+ * Normalize zone name for consistent map keys.
+ * "Living Room", "living-room", "living_room" all become "livingroom"
+ */
+function normalizeZone(z) {
+  return (z || 'default').toLowerCase().replace(/[\s\-_]+/g, '');
+}
+
+/** Return the first value from a Map, or null if empty. */
+function _firstValue(map) {
+  const it = map.values().next();
+  return it.done ? null : it.value;
+}
+
 function updatePresenceState(zone, present, deviceId) {
+  zone = normalizeZone(zone);
   const now = new Date().toISOString();
 
   if (!presenceState.has(zone)) {
@@ -55,6 +70,7 @@ function updatePresenceState(zone, present, deviceId) {
 }
 
 function updateTemperatureState(zone, temperature, deviceId) {
+  zone = normalizeZone(zone);
   const now = new Date().toISOString();
 
   if (!temperatureState.has(zone)) {
@@ -78,6 +94,7 @@ function updateTemperatureState(zone, temperature, deviceId) {
 }
 
 function updateHumidityState(zone, humidity, deviceId) {
+  zone = normalizeZone(zone);
   const now = new Date().toISOString();
 
   if (!humidityState.has(zone)) {
@@ -166,7 +183,7 @@ class SensorService extends BaseService {
           },
           required: ['duration_minutes'],
         },
-        ingredients: ['timestamp', 'zone', 'duration', 'last_presence_at'],
+        ingredients: ['timestamp', 'zone', 'duration', 'lastPresenceAt'],
       },
       {
         id: 'sensor_temperature',
@@ -276,7 +293,7 @@ class SensorService extends BaseService {
   // --- Trigger Data ---
 
   getTriggerData(trigger, config) {
-    const zone = config.zone || 'default';
+    const zone = normalizeZone(config.zone);
     const presState = presenceState.get(zone) || {};
     const tempState = temperatureState.get(zone) || {};
     const humState = humidityState.get(zone) || {};
@@ -303,7 +320,7 @@ class SensorService extends BaseService {
         return {
           ...commonSensorData,
           duration,
-          last_presence_at: presState.lastPresenceAt,
+          lastPresenceAt: presState.lastPresenceAt,
         };
       }
 
@@ -329,7 +346,7 @@ class SensorService extends BaseService {
   // --- Trigger Checking ---
 
   checkTrigger(trigger, config) {
-    const zone = config.zone || 'default';
+    const zone = normalizeZone(config.zone);
 
     switch (trigger.id) {
       case 'presence_detected': {
@@ -368,7 +385,7 @@ class SensorService extends BaseService {
               timestamp: new Date().toISOString(),
               zone,
               duration: minutesSincePresence,
-              last_presence_at: presState.lastPresenceAt,
+              lastPresenceAt: presState.lastPresenceAt,
             },
           };
         }
@@ -504,22 +521,41 @@ class SensorService extends BaseService {
   // --- Status Methods ---
 
   getPresenceState(zone) {
-    return presenceState.get(zone) || null;
+    return presenceState.get(normalizeZone(zone)) || _firstValue(presenceState);
   }
 
   getTemperatureState(zone) {
-    return temperatureState.get(zone) || null;
+    return temperatureState.get(normalizeZone(zone)) || _firstValue(temperatureState);
   }
 
   getHumidityState(zone) {
-    return humidityState.get(zone) || null;
+    return humidityState.get(normalizeZone(zone)) || _firstValue(humidityState);
   }
 
   getSensorState(zone) {
+    const z = normalizeZone(zone);
     return {
-      presence: presenceState.get(zone) || null,
-      temperature: temperatureState.get(zone) || null,
-      humidity: humidityState.get(zone) || null,
+      presence: presenceState.get(z) || _firstValue(presenceState),
+      temperature: temperatureState.get(z) || _firstValue(temperatureState),
+      humidity: humidityState.get(z) || _firstValue(humidityState),
+    };
+  }
+
+  /**
+   * Returns the latest sensor readings from any zone.
+   * Used when zone matching is not important (single ESP32 setups).
+   */
+  getLatestReadings() {
+    const temp = _firstValue(temperatureState);
+    const hum = _firstValue(humidityState);
+    const pres = _firstValue(presenceState);
+
+    return {
+      temperature: temp?.temperature ?? null,
+      humidity: hum?.humidity ?? null,
+      present: pres?.present ?? null,
+      deviceId: temp?.deviceId || hum?.deviceId || pres?.deviceId || null,
+      hasData: !!(temp || hum || pres),
     };
   }
 

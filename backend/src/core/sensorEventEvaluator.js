@@ -14,8 +14,9 @@ const { prisma } = require('../utils/db');
 // Cooldown tracking: ruleId -> last execution timestamp
 const ruleCooldowns = new Map();
 
-// Condition state tracking: ruleId -> last condition state (true/false)
+// Condition state tracking: ruleId -> { state: boolean, triggerName: string }
 // Used for edge detection - only fire when condition transitions from false to true
+// Also tracks trigger name so a rule's trigger type change resets the edge
 const conditionStates = new Map();
 
 // Default cooldown: 60 seconds (prevent spam)
@@ -45,22 +46,26 @@ function markExecuted(ruleId) {
 
 /**
  * Check if condition state changed (edge detection)
- * Only returns true if condition transitioned from false to true
+ * Only returns true if condition transitioned from false to true.
+ * Also resets when the trigger type changes (e.g. rule edited from no_presence to sensor_temperature).
  *
  * @param {string} ruleId - Rule ID
  * @param {boolean} currentState - Current condition state
+ * @param {string} [triggerName] - Current trigger name (resets edge if trigger changed)
  * @returns {boolean} True if this is a rising edge (false -> true transition)
  */
-function isRisingEdge(ruleId, currentState) {
-  const lastState = conditionStates.get(ruleId);
+function isRisingEdge(ruleId, currentState, triggerName) {
+  const prev = conditionStates.get(ruleId);
 
-  // Update state
-  conditionStates.set(ruleId, currentState);
+  // Update state with trigger name
+  conditionStates.set(ruleId, { state: currentState, triggerName });
 
-  // First time seeing this rule - fire if condition is true
-  if (lastState === undefined) {
+  // First time seeing this rule, or trigger type changed - treat as fresh
+  if (!prev || (triggerName && prev.triggerName !== triggerName)) {
     return currentState;
   }
+
+  const lastState = prev.state;
 
   // Rising edge: was false, now true
   if (!lastState && currentState) {
@@ -100,6 +105,14 @@ function evaluateCondition(value, operator, threshold) {
       logger.warn({ operator }, 'Unknown operator');
       return false;
   }
+}
+
+/**
+ * Normalize zone name for comparison: lowercase, collapse whitespace/hyphens.
+ * e.g. "Living Room" and "living-room" both become "livingroom"
+ */
+function normalizeZone(z) {
+  return (z || '').toLowerCase().replace(/[\s\-_]+/g, '');
 }
 
 /**
@@ -188,10 +201,7 @@ async function evaluateSensorRules(sensorData) {
         const triggerName = trigger.trigger.triggerName;
         const config = trigger.triggerConfig;
 
-        // Skip if zone doesn't match (if zone filter is specified)
-        if (config.zone && config.zone !== zone) {
-          continue;
-        }
+        // Zone filtering disabled — evaluate rules regardless of zone
 
         // Check cooldown
         if (isInCooldown(rule.id)) {
@@ -201,7 +211,7 @@ async function evaluateSensorRules(sensorData) {
 
         let shouldFire = false;
         const eventData = {
-          zone,
+          zone: config.zone || zone,
           device_id,
           timestamp,
           triggerName: trigger.trigger.triggerName,
@@ -213,16 +223,22 @@ async function evaluateSensorRules(sensorData) {
 
         // Evaluate based on trigger type
         switch (triggerName) {
-          case 'presence_detected':
-            // EVENT trigger - fires every time (subject to cooldown)
-            if (present === true) {
+          case 'presence_detected': {
+            const presenceActive = present === true;
+            if (isRisingEdge(rule.id, presenceActive, triggerName)) {
               shouldFire = true;
               logger.info(
                 { ruleId: rule.id, ruleName: rule.ruleName, zone },
-                'Presence detected trigger fired'
+                'Presence detected trigger fired (rising edge)'
+              );
+            } else if (presenceActive) {
+              logger.debug(
+                { ruleId: rule.id, ruleName: rule.ruleName, zone },
+                'Presence still active (no edge)'
               );
             }
             break;
+          }
 
           case 'sensor_temperature':
             // CONDITION trigger - use edge detection
@@ -231,7 +247,7 @@ async function evaluateSensorRules(sensorData) {
               const conditionMet = evaluateCondition(temperature, operator, threshold);
 
               // Only fire on rising edge (false -> true transition)
-              if (isRisingEdge(rule.id, conditionMet)) {
+              if (isRisingEdge(rule.id, conditionMet, triggerName)) {
                 shouldFire = true;
                 eventData.threshold = threshold;
                 eventData.operator = operator;
@@ -263,7 +279,7 @@ async function evaluateSensorRules(sensorData) {
               const conditionMet = evaluateCondition(humidity, operator, threshold);
 
               // Only fire on rising edge (false -> true transition)
-              if (isRisingEdge(rule.id, conditionMet)) {
+              if (isRisingEdge(rule.id, conditionMet, triggerName)) {
                 shouldFire = true;
                 eventData.threshold = threshold;
                 eventData.operator = operator;
@@ -288,10 +304,41 @@ async function evaluateSensorRules(sensorData) {
             }
             break;
 
-          case 'no_presence':
-            // This is a duration-based trigger, skip for now
-            // (Should be handled by a separate polling mechanism)
+          case 'no_presence': {
+            const triggerConfig = {
+              zone: zone || config.zone || 'default',
+              duration_minutes: config.duration_minutes || 30,
+            };
+            const presenceResult = sensorService.checkTrigger(
+              { id: 'no_presence' },
+              triggerConfig
+            );
+            const conditionMet = presenceResult.fired;
+
+            if (isRisingEdge(rule.id, conditionMet, triggerName)) {
+              shouldFire = true;
+              if (presenceResult.data) {
+                eventData.duration = presenceResult.data.duration;
+                eventData.lastPresenceAt = presenceResult.data.lastPresenceAt;
+              }
+              logger.info(
+                {
+                  ruleId: rule.id,
+                  ruleName: rule.ruleName,
+                  zone,
+                  duration_minutes: triggerConfig.duration_minutes,
+                  actualMinutes: presenceResult.data?.duration,
+                },
+                'No presence duration trigger fired (rising edge)'
+              );
+            } else if (conditionMet) {
+              logger.debug(
+                { ruleId: rule.id, ruleName: rule.ruleName, zone },
+                'No presence condition still true (no edge)'
+              );
+            }
             break;
+          }
 
           default:
             logger.debug({ triggerName }, 'Unknown sensor trigger type');
@@ -366,7 +413,7 @@ function clearAllConditionStates() {
 /**
  * Get condition state for a rule
  * @param {string} ruleId - Rule ID
- * @returns {boolean|undefined} Last condition state
+ * @returns {{ state: boolean, triggerName: string }|undefined} Last condition state
  */
 function getConditionState(ruleId) {
   return conditionStates.get(ruleId);

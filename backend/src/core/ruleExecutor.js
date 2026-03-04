@@ -45,6 +45,9 @@ async function executeRule(ruleId, eventIngredients = null) {
       ? { timestamp: new Date().toISOString(), ...eventIngredients }
       : await gatherIngredients(rule.triggers);
 
+    // Always inject current sensor state so room* variables are available in any rule
+    injectSensorState(ingredients, rule.triggers);
+
     logger.debug(
       { ruleId, ingredientKeys: Object.keys(ingredients) },
       'Gathered trigger ingredients'
@@ -241,6 +244,51 @@ async function gatherIngredients(ruleTriggers) {
   return ingredients;
 }
 
+/**
+ * Always inject current sensor state into ingredients so that
+ * roomTemperature, roomHumidity, roomPresence, etc. are available
+ * in every rule template regardless of trigger type or enrichment config.
+ */
+function injectSensorState(ingredients, ruleTriggers) {
+  try {
+    const sensorService = serviceRegistry.getService('sensor');
+    if (!sensorService) return;
+
+    // Use getLatestReadings() which grabs data from any zone
+    const latest = sensorService.getLatestReadings();
+
+    if (!latest.hasData) return;
+
+    if (latest.temperature != null && !('roomTemperature' in ingredients)) {
+      ingredients.roomTemperature = latest.temperature;
+    }
+
+    if (latest.humidity != null && !('roomHumidity' in ingredients)) {
+      ingredients.roomHumidity = latest.humidity;
+    }
+
+    if (latest.present != null && !('roomPresence' in ingredients)) {
+      ingredients.roomPresence = latest.present;
+    }
+
+    if (latest.deviceId && !('roomDeviceId' in ingredients)) {
+      ingredients.roomDeviceId = latest.deviceId;
+    }
+
+    if (!('roomZone' in ingredients)) {
+      // Use configured zone name from trigger config for display
+      let zone;
+      for (const rt of ruleTriggers) {
+        zone = rt.triggerConfig?.zone || rt.triggerConfig?.enrichment?.sensor?.zone;
+        if (zone) break;
+      }
+      ingredients.roomZone = zone || 'default';
+    }
+  } catch (error) {
+    logger.warn({ error: error.message }, 'Failed to inject sensor state');
+  }
+}
+
 async function fetchEnrichmentData(enrichment) {
   const enrichedData = {};
 
@@ -251,27 +299,25 @@ async function fetchEnrichmentData(enrichment) {
       const sensorService = serviceRegistry.getService('sensor');
       if (sensorService) {
         const zone = enrichment.sensor.zone || 'default';
-        const tempState = sensorService.getTemperatureState(zone);
-        const humState = sensorService.getHumidityState(zone);
-        const presState = sensorService.getPresenceState(zone);
+        const latest = sensorService.getLatestReadings();
 
         enrichedData.roomZone = zone;
 
-        if (tempState && tempState.temperature !== null && tempState.temperature !== undefined) {
-          enrichedData.roomTemperature = tempState.temperature;
-          if (tempState.deviceId) enrichedData.roomDeviceId = tempState.deviceId;
+        if (latest.temperature != null) {
+          enrichedData.roomTemperature = latest.temperature;
         }
-
-        if (humState && humState.humidity !== null && humState.humidity !== undefined) {
-          enrichedData.roomHumidity = humState.humidity;
+        if (latest.humidity != null) {
+          enrichedData.roomHumidity = latest.humidity;
         }
-
-        if (presState) {
-          enrichedData.roomPresence = presState.present;
+        if (latest.present != null) {
+          enrichedData.roomPresence = latest.present;
+        }
+        if (latest.deviceId) {
+          enrichedData.roomDeviceId = latest.deviceId;
         }
 
         logger.debug(
-          { zone, roomTemp: tempState?.temperature, roomHumidity: humState?.humidity },
+          { zone, hasData: latest.hasData, roomTemp: latest.temperature, roomHumidity: latest.humidity },
           'Fetched sensor enrichment data from service state'
         );
       } else {
